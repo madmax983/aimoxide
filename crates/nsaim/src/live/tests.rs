@@ -40,7 +40,7 @@ async fn a_wakeup_before_the_wait_is_not_lost() {
     let (mut stream, first) = live.attach(&token(1), None).unwrap();
     assert_eq!(kinds(&first), ["hello"]);
     stream.wrote(first[0].id);
-    assert!(stream.poll().events.is_empty());
+    assert_eq!(stream.poll().events, []);
     im(&live, 2, "amy", "hi");
     tokio::time::timeout(Duration::from_secs(5), stream.woken())
         .await
@@ -74,7 +74,7 @@ fn a_resumed_stream_starts_where_the_client_was() {
     let id = stream.event_id(last);
     drop(stream);
     let (stream, first) = live.attach(&token(1), Some(&id)).unwrap();
-    assert!(first.is_empty());
+    assert_eq!(first, []);
     // Ending the session must not repeat what the client has.
     live.with(|hub, now| hub.sign_off(&token(1), now)).unwrap();
     let batch = stream.poll();

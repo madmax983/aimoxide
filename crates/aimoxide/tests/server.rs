@@ -71,6 +71,7 @@ impl Server {
             .env("PORT", port.to_string())
             .env("AIMOXIDE_DATA", dir.path())
             .env("AIMOXIDE_MOTD", "hello {there} [exit]")
+            .env("AIMOXIDE_CLIENT_IP", "X-Test-Ip")
             .stdout(Stdio::null())
             .stderr(log)
             .spawn()
@@ -266,4 +267,38 @@ fn pages_bot_and_shutdown() {
         !log.contains("knock") && !log.contains("password123"),
         "{log}"
     );
+}
+
+/// Each password costs 19 MiB to check.  The allocator used to keep several
+/// times that for every thread that checked one, because the sessions left
+/// behind broke up the space, and a small machine ran out of memory after
+/// forty sign-ons.
+#[cfg(target_os = "linux")]
+#[test]
+fn passwords_do_not_pile_up_in_memory() {
+    let srv = &Server::start();
+    std::thread::scope(|s| {
+        for thread in 0..4 {
+            s.spawn(move || {
+                for i in 0..10 {
+                    let json =
+                        format!(r#"{{"screenName":"Guest {thread}{i}","password":"password123"}}"#);
+                    for url in ["register", "signon"] {
+                        let (head, body) = srv.request(&format!(
+                            "POST /api/{url} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
+                             X-Aimoxide: 1\r\nX-Test-Ip: 10.0.{thread}.{i}\r\n\
+                             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{json}",
+                            json.len()
+                        ));
+                        assert!(head.starts_with("HTTP/1.1 200"), "{head} {body}");
+                    }
+                }
+            });
+        }
+    });
+    let status = std::fs::read_to_string(format!("/proc/{}/status", srv.child.id())).unwrap();
+    let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+    let kib: usize = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+    println!("{} MiB after 80 passwords", kib / 1024);
+    assert!(kib < 85 * 1024, "{} MiB after 80 passwords", kib / 1024);
 }

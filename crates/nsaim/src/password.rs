@@ -1,10 +1,11 @@
 //! Password hashing: Argon2id, a few at a time.
 
+use std::ops::{Deref, DerefMut};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use argon2::password_hash::{self, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::password_hash::{self, Output, PasswordHash, Salt, SaltString};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 
 /// Each hash takes 19 MiB and a processor.  Without a limit, a crowd at the
 /// door would take the whole machine.
@@ -33,84 +34,152 @@ pub(crate) struct Passwords {
     /// The hash of nothing in particular, checked for names that do not
     /// exist, so that they take as long as a wrong password.
     dummy: String,
-    gate: Gate,
+    desks: Desks,
 }
 
 impl Passwords {
     pub(crate) fn new() -> Result<Self, PasswordError> {
-        Self::with_gate(Gate::new(AT_ONCE, PATIENCE))
+        Self::with(AT_ONCE, PATIENCE)
     }
 
-    fn with_gate(gate: Gate) -> Result<Self, PasswordError> {
+    fn with(at_once: usize, patience: Duration) -> Result<Self, PasswordError> {
         let params = Params::new(19 * 1024, 2, 1, None).map_err(password_hash::Error::from)?;
+        let desks = Desks::new(at_once, params.block_count(), patience);
         let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-        let dummy = hash(&argon, "")?;
-        Ok(Self { argon, dummy, gate })
+        let mut hasher = Self {
+            argon,
+            dummy: String::new(),
+            desks,
+        };
+        hasher.dummy = hasher.hash("")?;
+        Ok(hasher)
     }
 
     /// Hashes a new password, as a PHC string.
     pub(crate) fn hash(&self, password: &str) -> Result<String, PasswordError> {
-        let _turn = self.gate.enter().ok_or(PasswordError::Busy)?;
-        hash(&self.argon, password)
+        let mut raw_salt = [0; 16];
+        getrandom::fill(&mut raw_salt)?;
+        let salt = SaltString::encode_b64(&raw_salt)?;
+        let mut desk = self.desks.sit().ok_or(PasswordError::Busy)?;
+        let output = compute(
+            &self.argon,
+            password,
+            &raw_salt,
+            Params::DEFAULT_OUTPUT_LEN,
+            &mut desk,
+        )?;
+        Ok(PasswordHash {
+            algorithm: Algorithm::Argon2id.ident(),
+            version: Some(Version::V0x13.into()),
+            params: self.argon.params().try_into()?,
+            salt: Some(salt.as_salt()),
+            hash: Some(output),
+        }
+        .to_string())
     }
 
     /// Whether a password matches a stored hash.  Without a hash the answer
     /// is no, and takes as long.
     pub(crate) fn verify(&self, password: &str, hash: Option<&str>) -> Result<bool, PasswordError> {
         let stored = PasswordHash::new(hash.unwrap_or(&self.dummy))?;
-        let _turn = self.gate.enter().ok_or(PasswordError::Busy)?;
-        match self.argon.verify_password(password.as_bytes(), &stored) {
-            Ok(()) => Ok(hash.is_some()),
-            Err(password_hash::Error::Password) => Ok(false),
-            Err(e) => Err(e.into()),
-        }
+        let (Some(salt), Some(expected)) = (stored.salt, stored.hash) else {
+            return Err(password_hash::Error::PhcStringField.into());
+        };
+        let mut raw_salt = [0; Salt::MAX_LENGTH];
+        let raw_salt = salt.decode_b64(&mut raw_salt)?;
+        // With the parameters it was made with, which may not be today's.
+        let argon = Argon2::new(
+            stored.algorithm.try_into()?,
+            stored
+                .version
+                .map_or(Ok(Version::V0x13), Version::try_from)
+                .map_err(password_hash::Error::from)?,
+            Params::try_from(&stored)?,
+        );
+        let mut desk = self.desks.sit().ok_or(PasswordError::Busy)?;
+        let output = compute(&argon, password, raw_salt, expected.len(), &mut desk)?;
+        // `Output` compares in constant time.
+        Ok(output == expected && hash.is_some())
     }
 }
 
-fn hash(argon: &Argon2<'_>, password: &str) -> Result<String, PasswordError> {
-    let mut salt = [0; 16];
-    getrandom::fill(&mut salt)?;
-    let salt = SaltString::encode_b64(&salt)?;
-    Ok(argon.hash_password(password.as_bytes(), &salt)?.to_string())
+fn compute(
+    argon: &Argon2<'_>,
+    password: &str,
+    salt: &[u8],
+    len: usize,
+    desk: &mut Vec<Block>,
+) -> Result<Output, password_hash::Error> {
+    let blocks = argon.params().block_count();
+    if desk.len() < blocks {
+        desk.resize(blocks, Block::default());
+    }
+    Output::init_with(len, |out| {
+        Ok(argon.hash_password_into_with_memory(password.as_bytes(), salt, out, desk)?)
+    })
 }
 
-/// A counting semaphore for threads.
-struct Gate {
-    free: Mutex<usize>,
+/// The places to work at, each with the memory that one hash needs.  They are
+/// kept because giving 19 MiB back and asking again, from many threads, leaves
+/// holes that the allocator cannot fill: every thread ended up holding 60 MiB.
+struct Desks {
+    free: Mutex<Vec<Vec<Block>>>,
     freed: Condvar,
     patience: Duration,
 }
 
-struct Turn<'a>(&'a Gate);
+/// A place taken, until it is dropped.
+struct Desk<'a> {
+    desks: &'a Desks,
+    memory: Vec<Block>,
+}
 
-impl Gate {
-    const fn new(places: usize, patience: Duration) -> Self {
+impl Desks {
+    fn new(places: usize, blocks: usize, patience: Duration) -> Self {
         Self {
-            free: Mutex::new(places),
+            free: Mutex::new(vec![vec![Block::default(); blocks]; places]),
             freed: Condvar::new(),
             patience,
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, usize> {
+    fn lock(&self) -> MutexGuard<'_, Vec<Vec<Block>>> {
         self.free.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Waits for a place, but not for ever.
-    fn enter(&self) -> Option<Turn<'_>> {
+    fn sit(&self) -> Option<Desk<'_>> {
         let (mut free, _) = self
             .freed
-            .wait_timeout_while(self.lock(), self.patience, |free| *free == 0)
+            .wait_timeout_while(self.lock(), self.patience, |free| free.is_empty())
             .unwrap_or_else(PoisonError::into_inner);
-        *free = free.checked_sub(1)?;
-        Some(Turn(self))
+        let memory = free.pop()?;
+        drop(free);
+        Some(Desk {
+            desks: self,
+            memory,
+        })
     }
 }
 
-impl Drop for Turn<'_> {
+impl Deref for Desk<'_> {
+    type Target = Vec<Block>;
+
+    fn deref(&self) -> &Vec<Block> {
+        &self.memory
+    }
+}
+
+impl DerefMut for Desk<'_> {
+    fn deref_mut(&mut self) -> &mut Vec<Block> {
+        &mut self.memory
+    }
+}
+
+impl Drop for Desk<'_> {
     fn drop(&mut self) {
-        *self.0.lock() += 1;
-        self.0.freed.notify_one();
+        self.desks.lock().push(std::mem::take(&mut self.memory));
+        self.desks.freed.notify_one();
     }
 }
 

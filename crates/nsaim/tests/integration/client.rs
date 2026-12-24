@@ -57,7 +57,7 @@ impl Answer {
         assert_eq!(self.status, status, "{}", self.text);
         let body = self.json();
         assert_eq!(body["error"], code, "{body}");
-        assert!(!body["message"].as_str().unwrap().is_empty());
+        assert_ne!(body["message"].as_str().unwrap(), "");
         assert_eq!(self.header("content-type"), Some("application/json"));
         assert_eq!(self.header("cache-control"), Some("no-store"));
     }

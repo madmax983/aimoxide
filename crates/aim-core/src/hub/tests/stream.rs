@@ -123,7 +123,7 @@ fn a_reconnect_continues_without_a_hello() {
     );
     // Everything received, reported by the client before by the stream.
     let attached = world.hub.attach(&token, Some(3), NOON).unwrap();
-    assert!(attached.events.is_empty());
+    assert_eq!(attached.events, []);
 }
 
 #[test]

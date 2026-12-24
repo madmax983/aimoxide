@@ -17,7 +17,7 @@ fn defaults_are_those_of_the_design() {
     assert_eq!(s.registration, Registration::Open);
     let bot = s.hub.bot.unwrap();
     assert_eq!(bot.name.as_str(), "SmarterCrab");
-    assert!(!bot.profile.as_str().is_empty());
+    assert_ne!(bot.profile.as_str(), "");
     assert_eq!(s.hub.motd, None);
     assert_eq!((s.hub.max_sessions, s.hub.grace_ms), (2_000, 20_000));
 }
