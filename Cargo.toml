@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MPL-1.1 OR GPL-2.0-or-later"
+repository = "https://github.com/madmax983/aimoxide"
+publish = false
+
+[workspace.dependencies]
+aim-rules = { path = "crates/aim-rules" }
+aim-core = { path = "crates/aim-core" }
+nsaim = { path = "crates/nsaim" }
+
+# aoloxide, pinned: moving the revision is a deliberate change (ADR 0001).
+aoloxide = { git = "https://github.com/madmax983/aoloxide", rev = "2c4d56e" }
+nsd = { git = "https://github.com/madmax983/aoloxide", rev = "2c4d56e" }
+ns-core = { git = "https://github.com/madmax983/aoloxide", rev = "2c4d56e" }
+ns-script = { git = "https://github.com/madmax983/aoloxide", rev = "2c4d56e" }
+
+anyhow = "1"
+argon2 = { version = "0.5", features = ["std"] }
+getrandom = "0.3"
+proptest = "1"
+# Must be the version nsdb uses: only one crate may link SQLite.
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+# Pinned: a Verus release (ADR 0005).
+vstd = { version = "=0.0.0-2026-12-20-0236", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)', 'cfg(verus_only)', 'cfg(verus_keep_ghost_body)'] }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+mod_module_files = "warn"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_const_for_fn = "allow"
+significant_drop_tightening = "allow"
+option_if_let_else = "allow"
+missing_errors_doc = "allow"
+doc_markdown = "allow"
+redundant_pub_crate = "allow"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

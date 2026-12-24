@@ -1,0 +1,21 @@
+[package]
+name = "aimoxide"
+description = "The aimoxide server: aoloxide with the messenger built in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+aoloxide.workspace = true
+nsaim.workspace = true
+nsd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
