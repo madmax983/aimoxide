@@ -16,6 +16,7 @@ export function openSetup(app) {
   const list = h('div', { class: 'setup-list sunken', role: 'listbox', 'aria-label': 'Groups and buddies', testid: 'setup-list' });
   const options = () => [...list.children];
 
+  /** The roster that brings a new one may still be on its way. */
   function select(id, { focus = false } = {}) {
     selected = id;
     for (const option of options()) {
@@ -68,7 +69,7 @@ export function openSetup(app) {
     title: 'Add Group', image: 'setup', text: 'What should the new group be called?', label: 'Group name:', maxLength: 32, testid: 'add-group',
     accept: async (name) => {
       await api.addGroup(name);
-      selected = groupId(name);
+      select(groupId(name));
     },
   });
 
@@ -78,7 +79,7 @@ export function openSetup(app) {
       title: 'Rename Group', image: 'setup', text: `A new name for ${name}:`, label: 'Group name:', value: name, maxLength: 32,
       accept: async (to) => {
         await api.renameGroup(name, to);
-        selected = groupId(to);
+        select(groupId(to));
       },
     });
   }
@@ -88,7 +89,11 @@ export function openSetup(app) {
     const target = groupField(store.state.groups, group);
     askForm(app, {
       title: 'Move Buddy', image: 'person', text: `Where should ${name} go?`, fields: [target.el], ok: 'Move',
-      accept: () => api.moveBuddy(name, target.value),
+      accept: async () => {
+        const to = target.value;
+        if (!store.state.groups.some((other) => other.name === to)) await api.addGroup(to);
+        await api.moveBuddy(name, to);
+      },
     });
   }
 

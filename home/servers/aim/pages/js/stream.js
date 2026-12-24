@@ -17,10 +17,15 @@ export function backoff(attempt, random = Math.random) {
  * EventSource reconnects by itself (with Last-Event-ID) after a dropped
  * connection, but gives up on an HTTP error. Then the session is checked:
  * signed on means try again, otherwise `onSignedOut`.
+ *
+ * `onEvent(type, data, id)` gets every event, and `resumeFrom()` returns the
+ * id of the last one that this page still knows, or null. The server may have
+ * written more than arrived; without the id those events would be lost.
  */
 export function createStream({
   EventSource = globalThis.EventSource,
   checkSession,
+  resumeFrom,
   onEvent,
   onStatus,
   onSignedOut,
@@ -62,7 +67,7 @@ export function createStream({
     }
     // The server closes after `bye`; EventSource would reconnect.
     if (type === 'bye') stop();
-    onEvent(type, data);
+    onEvent(type, data, message.lastEventId);
   }
 
   async function recover() {
@@ -87,7 +92,8 @@ export function createStream({
 
   function open() {
     drop();
-    const current = new EventSource('/api/stream');
+    const seen = resumeFrom();
+    const current = new EventSource(seen ? `/api/stream?after=${encodeURIComponent(seen)}` : '/api/stream');
     source = current;
     current.addEventListener('open', () => {
       if (source !== current) return;

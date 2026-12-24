@@ -11,7 +11,7 @@ export function closePopup({ refocus = false } = {}) {
   current = null;
   popup.el.remove();
   document.removeEventListener('pointerdown', popup.outside, true);
-  removeEventListener('resize', popup.gone);
+  popup.resizing.disconnect();
   popup.anchor?.setAttribute('aria-expanded', 'false');
   if (refocus) popup.opener?.focus({ preventScroll: true });
 }
@@ -23,10 +23,20 @@ export function popupPosition(rect, size, room) {
   return { x: Math.max(0, Math.min(rect.left, room.w - size.w)), y: Math.min(y, Math.max(0, room.h - size.h)) };
 }
 
-/** Show `el` at an element, or at a point `{x, y}`. */
+/**
+ * Show `el` at an element, or at a point `{x, y}`. When the page changes its
+ * size, as with a phone's keyboard, it stays at the element.
+ */
 export function openPopup(el, { anchor = null, point = null }) {
   closePopup();
-  const rect = point ? { left: point.x, top: point.y, bottom: point.y } : anchor.getBoundingClientRect();
+  const root = document.getElementById('root');
+  let size = root.getBoundingClientRect();
+  function place() {
+    const rect = point ? { left: point.x, top: point.y, bottom: point.y } : anchor.getBoundingClientRect();
+    const at = popupPosition(rect, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight });
+    el.style.left = `${at.x}px`;
+    el.style.top = `${at.y}px`;
+  }
   const popup = {
     el,
     anchor,
@@ -39,17 +49,22 @@ export function openPopup(el, { anchor = null, point = null }) {
         anchor.addEventListener('click', (click) => click.stopImmediatePropagation(), { capture: true, once: true });
       }
     },
-    gone: () => closePopup(),
+    // Like the window manager's, which came first and has moved the windows.
+    resizing: new ResizeObserver(() => {
+      const before = size;
+      size = root.getBoundingClientRect();
+      if (size.width === before.width && size.height === before.height) return;
+      if (anchor && anchor.getClientRects().length > 0) place();
+      else closePopup();
+    }),
   };
   current = popup;
   el.classList.add('popup');
   document.body.append(el);
-  const at = popupPosition(rect, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight });
-  el.style.left = `${at.x}px`;
-  el.style.top = `${at.y}px`;
+  place();
   anchor?.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', popup.outside, true);
-  addEventListener('resize', popup.gone);
+  popup.resizing.observe(root);
   el.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' || event.key === 'Tab') {
       event.preventDefault();

@@ -33,8 +33,8 @@ export function createWm({ desktop, others = [], layout }) {
   function restack() {
     const visible = stack.filter((id) => !windows.get(id).minimised);
     const modal = visible.findLast((id) => windows.get(id).modal) ?? null;
-    // What a phone shows: the top window, and a message box over it.
-    const front = visible.findLast((id) => !windows.get(id).modal) ?? null;
+    // What a phone shows: the top window, and message boxes over it.
+    const front = visible.findLast((id) => !windows.get(id).modal && !windows.get(id).overlay) ?? null;
     if (activeId !== null && !visible.includes(activeId)) activeId = null;
     stack.forEach((id, index) => {
       const win = windows.get(id);
@@ -42,7 +42,7 @@ export function createWm({ desktop, others = [], layout }) {
       win.el.hidden = win.minimised;
       win.el.inert = modal !== null && id !== modal;
       win.el.classList.toggle('is-active', id === activeId);
-      win.el.classList.toggle('is-front', id === front || id === modal);
+      win.el.classList.toggle('is-front', id === front || id === modal || win.overlay);
     });
     shade.hidden = modal === null;
     if (modal !== null) shade.style.zIndex = String(9 + stack.indexOf(modal) * 2);
@@ -126,7 +126,7 @@ export function createWm({ desktop, others = [], layout }) {
       }))
       : [];
     win.el = h('section', {
-      class: `win ${options.class ?? ''}`.trim(),
+      class: ['win', win.overlay && 'is-overlay', options.class].filter(Boolean).join(' '),
       role: options.role ?? 'dialog',
       'aria-labelledby': titleId,
       'aria-modal': win.modal ? 'true' : null,
@@ -177,6 +177,8 @@ export function createWm({ desktop, others = [], layout }) {
       icon: options.icon,
       title: options.title,
       modal: options.modal === true,
+      // News over whatever a phone shows; elsewhere a window like any other.
+      overlay: options.overlay === true,
       taskbar: options.modal !== true,
       minimizable: options.minimizable ?? options.modal !== true,
       closable: options.closable ?? true,

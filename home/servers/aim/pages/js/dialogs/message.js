@@ -34,6 +34,7 @@ export function askForm(app, { title, image = 'question', text, fields = [], ok 
       modal: !quiet,
       minimizable: false,
       activate: !quiet,
+      overlay: quiet,
       escape: true,
       role: 'alertdialog',
       testid,

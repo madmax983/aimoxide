@@ -1,4 +1,5 @@
-// What survives a reload of this tab: conversations and window places.
+// What survives a reload of this tab: conversations, how far the stream was,
+// and window places.
 // Both live in sessionStorage and are cleared at sign-off.
 
 import { restoreTalks, snapshotTalks } from './talks.js';
@@ -41,7 +42,10 @@ export function createLayout(storage) {
   };
 }
 
-/** Restore the talks now, and save them whenever they change. */
+/**
+ * Restore the talks now, and save them whenever they change; with them, and
+ * never without them, the last event they contain.
+ */
 export function persistTalks(store, storage, { page = globalThis, timers = globalThis } = {}) {
   store.dispatch({ type: 'restore', saved: restoreTalks(readJson(storage, TALKS)) });
   let timer = null;
@@ -49,12 +53,13 @@ export function persistTalks(store, storage, { page = globalThis, timers = globa
     if (timer !== null) timers.clearTimeout(timer);
     timer = null;
     const snapshot = snapshotTalks(store.state);
-    if (snapshot.talks.length > 0) writeJson(storage, TALKS, snapshot);
+    if (snapshot.talks.length > 0 || snapshot.lastEvent !== null) writeJson(storage, TALKS, snapshot);
     else storage.removeItem(TALKS);
   };
   store.subscribe((state, before) => {
-    if (state.talks === before.talks) return;
-    if (Object.keys(state.talks).length === 0) save();
+    if (state.talks === before.talks && state.lastEvent === before.lastEvent) return;
+    // Signed off: nothing is to be left behind.
+    if (Object.keys(state.talks).length === 0 && state.lastEvent === null) save();
     else timer ??= timers.setTimeout(save, SAVE_AFTER_MS);
   });
   page.addEventListener('pagehide', () => {

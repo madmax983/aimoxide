@@ -45,6 +45,7 @@ export function snapshotTalks(state) {
   return {
     me: state.me?.screenName ?? state.lastName,
     nextLine: state.nextLine,
+    lastEvent: state.lastEvent,
     talks: Object.values(state.talks).map(({ key, name, lines, warning, unread }) => ({
       key,
       name,
@@ -57,7 +58,7 @@ export function snapshotTalks(state) {
 
 /** The inverse of `snapshotTalks`; anything malformed gives no talks. */
 export function restoreTalks(snapshot) {
-  const none = { talks: {}, nextLine: 1, lastName: null };
+  const none = { talks: {}, nextLine: 1, lastName: null, lastEvent: null };
   if (typeof snapshot?.me !== 'string' || !Array.isArray(snapshot.talks)) return none;
   const talks = {};
   for (const saved of snapshot.talks) {
@@ -68,5 +69,6 @@ export function restoreTalks(snapshot) {
     talks[talk.key] = talk;
   }
   const highest = Math.max(0, ...Object.values(talks).flatMap((t) => t.lines.map((l) => l.lid ?? 0)));
-  return { talks, nextLine: highest + 1, lastName: snapshot.me };
+  const lastEvent = /^\d+-\d+$/.test(snapshot.lastEvent) ? snapshot.lastEvent : null;
+  return { talks, nextLine: highest + 1, lastName: snapshot.me, lastEvent };
 }

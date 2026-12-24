@@ -28,7 +28,7 @@ export function openBuddyList(app) {
   const tree = h('ul', { class: 'buddies sunken', role: 'tree', 'aria-label': 'Buddies' });
   const items = () => [...tree.querySelectorAll('[role=treeitem]')];
 
-  function select(id, { focus = false } = {}) {
+  function select(id, { focus = false, scroll = true } = {}) {
     selected = id;
     const all = items();
     const target = all.find((item) => item.dataset.id === id) ?? all[0];
@@ -36,7 +36,7 @@ export function openBuddyList(app) {
       item.setAttribute('aria-selected', String(item.dataset.id === id));
       item.tabIndex = item === target ? 0 : -1;
     }
-    if (focus) target?.focus({ preventScroll: false });
+    if (focus) target?.focus({ preventScroll: !scroll });
   }
 
   function buddyRow({ key, buddy, door }) {
@@ -73,7 +73,7 @@ export function openBuddyList(app) {
       groupRow(OFFLINE, 'offline', `${view.offline.length}/${view.total}`, view.offline),
     );
     tree.scrollTop = scrollTop;
-    select(selected, { focus: hadFocus });
+    select(selected, { focus: hadFocus, scroll: false });
   }
 
   function renderMe() {

@@ -22,6 +22,8 @@ export const initialState = () => ({
   talks: {},
   doors: {},
   nextLine: 1,
+  // The id of the last event of the stream that is part of this state.
+  lastEvent: null,
 });
 
 const only = (state) => ({ state, effects: [] });
@@ -228,7 +230,8 @@ const REDUCERS = {
 /** Apply `action`; an action nobody knows (a newer server's event) changes nothing. */
 export function reduce(state, action) {
   const reducer = Object.hasOwn(REDUCERS, action.type) ? REDUCERS[action.type] : null;
-  return reducer ? reducer(state, action) : only(state);
+  const result = reducer ? reducer(state, action) : only(state);
+  return action.id ? { ...result, state: { ...result.state, lastEvent: action.id } } : result;
 }
 
 /** Holds the state; listeners get `(state, previous)`, effect handlers each effect. */

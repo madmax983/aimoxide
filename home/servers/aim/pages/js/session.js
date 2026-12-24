@@ -21,9 +21,10 @@ export function createSession(app) {
 
   const stream = createStream({
     checkSession: () => api.session(),
-    onEvent: (type, data) => {
+    resumeFrom: () => store.state.lastEvent,
+    onEvent: (type, data, id) => {
       if (type === 'bye') bye(data);
-      else store.dispatch({ type, data, now: Date.now() });
+      else store.dispatch({ type, data, id, now: Date.now() });
     },
     onStatus: (value) => store.dispatch({ type: 'connection', value }),
     onSignedOut: () => ended('You were signed off while the connection was down. Sign on to pick up where you left off.', { keepTalks: true }),

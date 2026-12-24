@@ -26,7 +26,7 @@ async function errorFrom(response) {
 
 /** `onNotSignedOn` is called when any request finds the session gone. */
 export function createApi({ fetch = globalThis.fetch.bind(globalThis), onNotSignedOn = () => {} } = {}) {
-  async function request(method, path, body) {
+  async function request(method, path, body, { keepalive = false } = {}) {
     const headers = method === 'POST' ? { 'Content-Type': 'application/json', 'X-Aimoxide': '1' } : {};
     let response;
     try {
@@ -36,6 +36,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), onNotSign
         body: body === undefined ? undefined : JSON.stringify(body),
         credentials: 'same-origin',
         cache: 'no-store',
+        keepalive,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -52,7 +53,7 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), onNotSign
       throw new ApiError('server_error', 'The server sent an answer that makes no sense.', response.status);
     }
   }
-  const post = (path, body = {}) => request('POST', path, body);
+  const post = (path, body = {}, options = {}) => request('POST', path, body, options);
   return {
     session: () => request('GET', 'session'),
     register: (screenName, password, invite) =>
@@ -60,7 +61,8 @@ export function createApi({ fetch = globalThis.fetch.bind(globalThis), onNotSign
     signOn: (screenName, password) => post('signon', { screenName, password }),
     signOff: () => post('signoff'),
     im: (to, text, style) => post('im', { to, text, style }),
-    typing: (to, state) => post('typing', { to, state }),
+    // Also said when the page goes away.
+    typing: (to, state) => post('typing', { to, state }, { keepalive: true }),
     away: (message) => post('away', { message }),
     idle: (idle, seconds) => post('idle', idle ? { idle, seconds } : { idle }),
     warn: (screenName, anonymous) => post('warn', { screenName, anonymous }),

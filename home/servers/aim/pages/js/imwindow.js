@@ -34,6 +34,10 @@ export function openImWindow(app, key, { focus, onClose, onActivate }) {
     api.typing(name(), state).catch(() => {});
   });
 
+  // Leaving or reloading the page takes the text with it.
+  const leave = () => notifier.stop();
+  addEventListener('pagehide', leave);
+
   function restyle(next) {
     style = next;
     applyStyle(input, style);
@@ -158,6 +162,7 @@ export function openImWindow(app, key, { focus, onClose, onActivate }) {
     place: (room) => ({ x: Math.min(150, Math.max(0, room.w - 724)), y: 14 }),
     onActivate,
     onClose: (reason) => {
+      removeEventListener('pagehide', leave);
       // Signed off already means that nobody is waiting to hear it.
       if (reason === 'user') notifier.stop();
       onClose(reason);

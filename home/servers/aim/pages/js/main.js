@@ -7,7 +7,7 @@ import { createBanner, createIcons } from './desktop.js';
 import { createAwayWindow } from './dialogs/away.js';
 import { tell } from './dialogs/message.js';
 import { h } from './dom.js';
-import { IdleWatch, watchActivity } from './idle.js';
+import { reportIdle } from './idle.js';
 import { createPeople } from './people.js';
 import { createLayout, persistTalks } from './persist.js';
 import { createPrefs } from './prefs.js';
@@ -39,24 +39,18 @@ app.conversations = createConversations(app);
 app.session = createSession(app);
 createAwayWindow(app);
 
-const idle = new IdleWatch((isIdle, seconds) => {
-  app.api.idle(isIdle, seconds).catch(() => {});
-});
-watchActivity(idle);
+reportIdle(app);
 
 const showTimes = ({ timestamps }) => document.body.classList.toggle('show-times', timestamps);
 app.prefs.subscribe(showTimes);
 showTimes(app.prefs.values);
 
 app.store.subscribe((state, before) => {
-  if (state.phase === before.phase) return;
-  if (state.phase === 'on') {
-    app.wm.get('signon')?.close('session');
-    openBuddyList(app);
-    idle.start();
-  } else {
-    idle.stop();
-  }
+  if (state.phase !== 'on' || before.phase === 'on') return;
+  // Signed on, perhaps in another tab, while one of them was open here.
+  app.wm.get('register')?.close('session');
+  app.wm.get('signon')?.close('session');
+  openBuddyList(app);
 });
 
 app.store.onEffect((effect) => {

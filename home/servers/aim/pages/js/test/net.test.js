@@ -60,6 +60,8 @@ test('requests are as the design says', async () => {
     assert.deepEqual([call.url, call.method, call.body], [`/api/${path}`, 'POST', body]);
     assert.equal(call.headers['X-Aimoxide'], '1');
     assert.equal(call.headers['Content-Type'], 'application/json');
+    // The last word about typing is said while the page goes away.
+    assert.equal(call.keepalive, path === 'typing');
   });
   await a.info('Sk8er Boi&x=1');
   assert.equal(t.calls.at(-1).url, '/api/info?screenName=Sk8er%20Boi%26x%3D1');
@@ -97,8 +99,8 @@ class FakeEventSource extends EventTarget {
   close() {
     this.readyState = 2;
   }
-  say(type, data) {
-    this.dispatchEvent(Object.assign(new Event(type), { data: typeof data === 'string' ? data : JSON.stringify(data) }));
+  say(type, data, lastEventId = '') {
+    this.dispatchEvent(Object.assign(new Event(type), { data: typeof data === 'string' ? data : JSON.stringify(data), lastEventId }));
   }
   fail(readyState) {
     this.readyState = readyState;
@@ -106,14 +108,18 @@ class FakeEventSource extends EventTarget {
   }
 }
 
-function streaming(checkSession = async () => ({ signedOn: true })) {
+function streaming(checkSession = async () => ({ signedOn: true }), seen = null) {
   FakeEventSource.all = [];
   const timers = new FakeTimers();
   const log = [];
   const stream = createStream({
     EventSource: FakeEventSource,
     checkSession,
-    onEvent: (type, data) => log.push([type, data]),
+    resumeFrom: () => seen,
+    onEvent: (type, data, id) => {
+      log.push([type, data]);
+      if (id) seen = id;
+    },
     onStatus: (status) => log.push(status),
     onSignedOut: () => log.push('signed out'),
     timers,
@@ -178,6 +184,35 @@ test('an unreachable server is tried again; the network coming back hurries it',
   stream.retryNow();
   assert.equal(sources.length, 2);
   assert.equal(stream.status, 'open');
+});
+
+test('every new source goes on where the last one was', async () => {
+  const { stream, timers, last, sources } = streaming();
+  stream.start();
+  assert.equal(last().url, '/api/stream');
+  last().say('hello', {}, '1700-1');
+  last().say('im', { id: 1 }, '1700-2');
+  // The browser's own attempt, cut short because the network is back.
+  last().fail(0);
+  stream.retryNow();
+  assert.equal(last().url, '/api/stream?after=1700-2');
+  last().say('im', { id: 2 }, '1700-3');
+  // An HTTP error.
+  last().fail(2);
+  await settle();
+  timers.advance(60_000);
+  assert.equal(sources.length, 3);
+  assert.equal(last().url, '/api/stream?after=1700-3');
+  // Taking over from another tab, or a page that was loaded again.
+  stream.stop();
+  stream.start();
+  assert.equal(last().url, '/api/stream?after=1700-3');
+});
+
+test('a resume point is only ever a value', () => {
+  const { stream, last } = streaming(undefined, '1&x=2');
+  stream.start();
+  assert.equal(last().url, '/api/stream?after=1%26x%3D2');
 });
 
 test('bye ends it for good', () => {

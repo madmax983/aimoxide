@@ -42,6 +42,28 @@ test('leaving the page saves at once, and only what is unsaved', () => {
   store.dispatch(im());
   page.dispatchEvent(new Event('pagehide'));
   assert.equal(storage.map.size, 1);
+  storage.map.clear();
+  page.dispatchEvent(new Event('pagehide'));
+  assert.equal(storage.map.size, 0);
+});
+
+test('where the stream was is kept with what it brought', () => {
+  const storage = new FakeStorage();
+  const { store, timers, page } = tab(storage);
+  store.dispatch({ ...hello, id: '1700-4' });
+  timers.advance(1000);
+  assert.equal(tab(storage).store.state.lastEvent, '1700-4');
+  store.dispatch({ ...im(), id: '1700-5' });
+  // Not yet saved, and so neither is the number: the IM comes again.
+  const crashed = tab(storage).store.state;
+  assert.deepEqual([crashed.lastEvent, crashed.talks], ['1700-4', {}]);
+  page.dispatchEvent(new Event('pagehide'));
+  const reloaded = tab(storage).store.state;
+  assert.equal(reloaded.lastEvent, '1700-5');
+  assert.equal(reloaded.talks.crabbypatti.lines.length, 1);
+  store.dispatch({ type: 'signedOff', keepTalks: true });
+  timers.advance(1000);
+  assert.equal(tab(storage).store.state.lastEvent, null, 'of a session that is over');
 });
 
 test('signing off clears it at once', () => {
@@ -69,7 +91,10 @@ test('talks kept through an outage still belong to their owner', () => {
 
 test('garbage in storage gives no talks', () => {
   for (const saved of [null, 3, {}, { me: 'x' }, { me: 'x', talks: [null] }, { me: 'x', talks: [{ name: 'a' }] }]) {
-    assert.deepEqual(restoreTalks(saved), { talks: {}, nextLine: 1, lastName: null });
+    assert.deepEqual(restoreTalks(saved), { talks: {}, nextLine: 1, lastName: null, lastEvent: null });
+  }
+  for (const lastEvent of [3, 'x', '1700-', '1-2&after=9', null]) {
+    assert.equal(restoreTalks({ me: 'x', talks: [], lastEvent }).lastEvent, null);
   }
   assert.deepEqual(tab(new FakeStorage({ 'aimoxide.talks': '{oops' })).store.state.talks, {});
 });
