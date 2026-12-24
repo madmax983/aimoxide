@@ -56,6 +56,13 @@ missing_errors_doc = "allow"
 doc_markdown = "allow"
 redundant_pub_crate = "allow"
 
+# Argon2 is meant to be slow, but not as slow as unoptimised: tests hash too.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 strip = "debuginfo"

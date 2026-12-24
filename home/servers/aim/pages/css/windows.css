@@ -1,0 +1,182 @@
+/* Desktop, windows, taskbar, menus, message boxes. */
+#root {
+  position: fixed;
+  top: var(--visible-top, 0);
+  left: 0;
+  right: 0;
+  height: var(--visible-height, 100dvh);
+  display: flex;
+  flex-direction: column;
+}
+.desktop { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #008080; }
+
+.desk-icons { position: absolute; top: 14px; left: 10px; display: grid; gap: 12px; }
+.desk-icon {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 84px;
+  padding: 5px 2px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  touch-action: manipulation;
+}
+.desk-icon span { padding: 1px 4px; }
+.desk-icon:hover span { text-decoration: underline; }
+.desk-icon:focus-visible { outline: none; }
+.desk-icon:focus-visible span { background: var(--select); outline: 1px dotted #ff0; }
+
+.banner {
+  position: absolute;
+  z-index: 100000;
+  top: 8px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 6px 12px;
+  border: 1px solid #000;
+  background: #ffffe1;
+  transform: translateX(-50%);
+}
+
+.shade { position: absolute; inset: 0; background: repeating-conic-gradient(#0006 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
+
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 3px;
+  background: var(--face);
+  box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--light), inset -2px -2px var(--shadow), inset 2px 2px #fff;
+}
+.win.is-max { inset: 0 !important; width: auto !important; height: auto !important; }
+.win-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.win-body > * { flex: 1 0 auto; }
+
+.title-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 3px 0 4px;
+  background: linear-gradient(90deg, #808080, #b5b5b5);
+  color: #dcdcdc;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.is-active > .title-bar { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; }
+.title-text { flex: 1; overflow: hidden; font-size: 13px; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
+.title-btns { display: flex; }
+.title-btn {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  background: var(--face);
+  box-shadow: var(--raised);
+  touch-action: manipulation;
+}
+.title-btn:active { box-shadow: var(--pressed); }
+.title-close { margin-left: 2px; }
+
+.grip { position: absolute; touch-action: none; }
+.grip-e { top: 28px; right: 0; bottom: 16px; width: 5px; cursor: ew-resize; }
+.grip-s { left: 0; right: 16px; bottom: 0; height: 5px; cursor: ns-resize; }
+.grip-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.is-max > .grip { display: none; }
+
+.taskbar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 34px;
+  padding: 4px 4px 3px;
+  background: var(--face);
+  box-shadow: inset 0 1px var(--light), inset 0 2px #fff;
+}
+.start { min-width: 0; height: 26px; padding: 2px 9px 2px 6px; font-weight: bold; }
+.start .icon { margin: -3px 0; }
+.start[aria-expanded=true] { box-shadow: var(--pressed); }
+.tasks { position: relative; display: flex; flex: 1; gap: 4px; min-width: 0; overflow: hidden; padding: 0 3px; border-left: 1px solid var(--shadow); box-shadow: inset 1px 0 #fff; }
+.task { flex: 0 1 168px; justify-content: flex-start; min-width: 34px; height: 26px; padding: 2px 8px; }
+.task > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task.is-pressed { font-weight: bold; background: repeating-conic-gradient(#fff 0 25%, var(--face) 0 50%) 0 0 / 2px 2px; }
+.task.is-flashing { background: var(--select); color: #fff; }
+.tray { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 4px; }
+.clock { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.popup { position: fixed; z-index: 200000; }
+.menu { display: flex; padding: 3px; background: var(--face); box-shadow: var(--raised); }
+.menu-items { min-width: 170px; }
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 20px 4px 7px;
+  border: 0;
+  background: none;
+  color: #000;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+}
+.menu-item:focus { background: var(--select); color: #fff; outline: none; }
+.menu-item:disabled { color: var(--shadow); }
+.menu-gap { width: 16px; }
+.menu-line { margin: 3px 2px; border-top: 1px solid var(--shadow); border-bottom: 1px solid #fff; }
+.menu-side { display: flex; align-items: flex-end; width: 28px; margin-right: 3px; background: linear-gradient(#e8657a, #5b3a8c 45%, #2b2a6b); color: #fff; }
+.menu-side span { padding: 8px 4px; font-size: 18px; font-weight: bold; line-height: 20px; writing-mode: vertical-rl; transform: rotate(180deg); }
+.menu-side b { margin-block-start: 3px; color: #ffd07a; font-weight: normal; }
+
+.tooltip { position: fixed; z-index: 200000; max-width: 260px; padding: 4px 7px; border: 1px solid #000; background: #ffffe1; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
+
+.form { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; }
+.dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.message { display: flex; flex-direction: column; gap: 14px; padding: 14px 12px 12px; }
+.message-main { display: flex; gap: 14px; }
+.message-text { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; padding-top: 4px; }
+
+.readme { min-height: 100%; padding: 10px 12px; background: #fff; box-shadow: var(--sunken); font: 13px/1.4 "Courier New", Courier, monospace; white-space: pre-wrap; }
+
+.power-off { position: fixed; z-index: 300000; inset: 0; display: grid; place-content: center; gap: 12px; padding: 20px; border: 0; background: #000; color: #ff8a3c; font: bold 26px/1.3 var(--font); text-align: center; }
+.power-off small { color: #a85a26; font-size: 13px; font-weight: normal; }
+.power-off:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .task.is-flashing { animation: flash 1.1s steps(1) infinite; }
+  .win.is-flashing > .title-bar { animation: title-flash 1.1s steps(1) infinite; }
+  @keyframes flash { 50% { background: var(--face); color: #000; } }
+  @keyframes title-flash { 50% { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; } }
+}
+
+/* Three sunflowers by the taskbar. 13x19, drawn at 3x. */
+.desktop::after {
+  content: "";
+  position: absolute;
+  right: 26px;
+  bottom: 0;
+  width: 156px;
+  height: 57px;
+  background: url("/img/sunflower.svg") 0 0 / 39px 57px no-repeat, url("/img/sunflower.svg") 56px 10px / 39px 57px no-repeat, url("/img/sunflower.svg") 114px 3px / 39px 57px no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}

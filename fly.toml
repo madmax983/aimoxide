@@ -1,0 +1,45 @@
+# Fly.io deployment.  First-time setup is in docs/operations.md.
+app = "aimoxide"
+# Ashburn, Virginia: a few miles from where the original buddy lists lived.
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "15s"
+
+[build]
+
+[env]
+  AIMOXIDE_URL = "https://aimoxide.fly.dev"
+  # Fly's proxy sets this header itself and overwrites what the client sent.
+  AIMOXIDE_CLIENT_IP = "Fly-Client-IP"
+  AIMOXIDE_REGISTRATION = "open"
+  AIMOXIDE_MOTD = "Welcome to aimoxide! Say hi to SmarterCrab."
+
+[[mounts]]
+  source = "aim_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Presence lives in memory: exactly one machine, always on (ADR 0004).
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # Every signed-on person holds a connection open.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 2000
+    hard_limit = 2500
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

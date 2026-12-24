@@ -1,0 +1,71 @@
+/* Narrow screens: one window at a time, full screen, switched from the taskbar. */
+@media (max-width: 640px) {
+  .win { inset: 0 !important; display: none; width: auto !important; height: auto !important; max-height: none; padding: 0; box-shadow: none; }
+  .win.is-front { display: flex; }
+  .win[aria-modal=true].is-front { inset: 50% 10px auto !important; max-height: calc(100% - 20px); padding: 3px; box-shadow: var(--raised); transform: translateY(-50%); }
+  .has-windows .desk-icons { visibility: hidden; }
+  .desk-icons { grid-template-columns: repeat(auto-fill, 84px); right: 10px; }
+  .grip, .title-max { display: none; }
+
+  .title-bar { height: 44px; gap: 8px; padding: 0 4px 0 10px; touch-action: auto; }
+  .title-bar > img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .title-text { font-size: 16px; }
+  .title-btn { width: 40px; height: 36px; }
+  .title-btn img { width: 18px; height: 16px; image-rendering: pixelated; }
+  [aria-modal=true] > .title-bar { height: 34px; }
+  [aria-modal=true] .title-btn { width: 34px; height: 28px; }
+
+  .taskbar { height: calc(48px + env(safe-area-inset-bottom)); padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+  .start { height: 40px; padding: 2px 11px; }
+  .start span { position: absolute; clip-path: inset(50%); }
+  .start .icon { width: 32px; height: 32px; }
+  .tasks { overflow-x: auto; scrollbar-width: none; }
+  .tasks::-webkit-scrollbar { display: none; }
+  .task { flex: 0 0 auto; max-width: 132px; height: 40px; }
+  /* A phone has a clock. */
+  .clock { display: none; }
+  .tray { height: 40px; padding: 0 4px; }
+  .tray .mini-btn { min-width: 32px; min-height: 40px; }
+
+  body { font-size: 14px; }
+  input[type=text], input[type=password], textarea, select { min-height: 42px; padding: 8px 10px; font-size: 16px !important; }
+  select:not([size]) { padding-right: 26px; }
+  .btn { min-height: 42px; }
+  .choice { min-height: 40px; }
+  .choice label { flex: 1; padding: 8px 0; }
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
+  .menu-item { min-height: 44px; }
+  .mini-btn { min-width: 32px; min-height: 32px; }
+  .tab { flex: 1; min-height: 42px; padding-inline: 4px; }
+  .tab[aria-selected=true] { padding-inline: 4px; }
+
+  .beach { background-size: 520px 88px; }
+  .buddylist { gap: 6px; padding: 0 4px 4px; }
+  .buddylist .beach { margin: 0 -4px; }
+  .buddy { min-height: 42px; padding-left: 14px; gap: 11px; font-size: 16px; }
+  .buddy > .icon { width: 24px; height: 24px; }
+  .buddy > .icon:last-child:not(:first-child) { width: 16px; height: 16px; }
+  .group-head { min-height: 38px; gap: 8px; font-size: 15px; }
+  .tool { min-height: 50px; }
+  .setup-list [role=option] { min-height: 40px; }
+  .swatch { width: 40px; height: 40px; }
+  .smiley-btn { width: 46px; height: 46px; }
+  .smiley-btn .smiley { width: 28px; height: 28px; }
+
+  .im {
+    grid-template: "head head" auto "log log" minmax(0, 1fr) "typing typing" 18px "tools tools" auto "input send" minmax(56px, auto) "actions actions" auto / 1fr auto;
+    gap: 4px;
+    padding: 5px 5px 4px;
+  }
+  .im-log { font-size: 15px; }
+  .im-input { height: 60px; }
+  .im-send { width: 68px; height: 58px; }
+  .im-actions { grid-template-columns: repeat(4, 1fr); }
+  .tool-btn { width: 36px; height: 36px; font-size: 18px; }
+  .tool-btn .smiley { width: 22px; height: 22px; }
+  .tool-select { flex: 1 1 60px; min-width: 60px; min-height: 36px; padding: 4px 22px 4px 8px; font-size: 16px; }
+  .tool-size { flex: 0 0 50px; min-width: 50px; }
+
+  /* With the keyboard up every line counts. */
+  .has-keyboard .taskbar, .has-keyboard .im-actions { display: none; }
+}

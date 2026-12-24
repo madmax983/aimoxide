@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y tcl8.6-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: test and coverage (>= 85% lines)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y tcl8.6-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo llvm-cov --workspace --locked --summary-only --fail-under-lines 85
+
+  client:
+    name: browser client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test 'home/servers/aim/pages/js/test/*.test.js'
+      - run: shellcheck run-dev.sh deploy/entrypoint.sh .githooks/pre-commit
+
+  e2e:
+    name: container and browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: aimoxide:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the container
+        run: |
+          docker run -d --name aim -p 8000:8080 -e AIMOXIDE_URL=http://localhost:8000 aimoxide:test
+          for _ in $(seq 30); do curl -fsS http://localhost:8000/healthz && exit 0; sleep 1; done
+          docker logs aim; exit 1
+      - working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+      - if: failure()
+        run: docker logs aim
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e/test-results
+
+  verus:
+    name: verus proofs
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: ""
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the latest Verus release
+        # Verus deletes old rolling releases, so a pinned URL goes stale.
+        run: |
+          url=$(gh api 'repos/verus-lang/verus/releases?per_page=10' \
+            --jq '[.[].assets[] | select(.name | endswith("x86-linux.zip"))][0].browser_download_url')
+          echo "Verus asset: $url"
+          curl -sSfL -o verus.zip "$url"
+          unzip -q verus.zip
+          cat verus-x86-linux/version.json
+      - name: Install the Rust toolchain Verus was built against
+        run: |
+          TC=$(grep -o '"toolchain": *"[^ "]*' verus-x86-linux/version.json | sed 's/.*"//')
+          rustup toolchain install "$TC" --profile minimal
+      - run: ./verus-x86-linux/verus --crate-type=lib crates/aim-rules/src/lib.rs

@@ -46,8 +46,8 @@ session with no stream for 20 s (`grace`) signs off.  Sessions live in memory
 only.
 
 **Outbox.** Each session has a bounded queue (256) of events numbered 1, 2, 3...
-A stream that reconnects with `Last-Event-ID: n` gets everything after `n`
-with no gap, or, when that is no longer in the queue, a fresh `hello` snapshot.
+A stream that reconnects with `Last-Event-ID` for `n` gets everything after `n`
+with no gap, or, when that is no longer in the queue or belongs to an earlier session, a fresh `hello` snapshot.
 
 **Visibility.** A *permits* B unless A blocks B, or A's privacy is `buddies` and
 B is not on A's buddy list.  A and B are *visible* to each other only when each
@@ -141,7 +141,8 @@ Unknown fields and values are 400.
 
 ## Event stream
 
-`text/event-stream`; each event is `id: <n>`, `event: <type>`, `data: <one
+`text/event-stream`; each event is `id: <session>-<n>` (opaque to
+the client), `event: <type>`, `data: <one
 line of JSON>`.  A comment line every 15 s keeps proxies from idling the connection.
 
 | Event | Data |
@@ -196,6 +197,7 @@ Section `ns/server/S/module/nsaim`:
 | `maxsessions` | `2000` | sign-ons over this get 503 |
 | `botname` | `SmarterCrab` | empty disables the bot |
 | `motd` | (none) | shown at sign-on |
+| `grace` | `20` | seconds a session lives without a stream; lowered by tests |
 
 The module also adds security headers to every response (CSP allowing only same-origin
 script, style, connections; `img-src 'self' data:`; no framing; `nosniff`; `no-referrer`).

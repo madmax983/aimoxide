@@ -1,0 +1,12 @@
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!home
+!nsconfig.tcl
+!deploy/entrypoint.sh
+home/bin
+home/log
+**/*.db*
+home/servers/aim/pages/js/test
+home/servers/aim/pages/js/package.json
