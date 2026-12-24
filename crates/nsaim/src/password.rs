@@ -13,6 +13,9 @@ const AT_ONCE: usize = 2;
 /// How long a request waits for its turn.  It occupies a connection thread
 /// meanwhile, so not long.
 const PATIENCE: Duration = Duration::from_secs(3);
+/// How many may wait.  With those being served they must be fewer than the
+/// connection threads (`maxthreads`), which have IMs to pass on as well.
+const QUEUE: usize = 4;
 
 /// Why a password could not be hashed or checked.
 #[derive(Debug, thiserror::Error)]
@@ -51,12 +54,12 @@ pub(crate) struct Passwords {
 
 impl Passwords {
     pub(crate) fn new() -> Result<Self, PasswordError> {
-        Self::with(AT_ONCE, PATIENCE)
+        Self::with(AT_ONCE, QUEUE, PATIENCE)
     }
 
-    fn with(at_once: usize, patience: Duration) -> Result<Self, PasswordError> {
+    fn with(at_once: usize, queue: usize, patience: Duration) -> Result<Self, PasswordError> {
         let params = Params::new(19 * 1024, 2, 1, None).map_err(password_hash::Error::from)?;
-        let desks = Desks::new(at_once, params.block_count(), patience);
+        let desks = Desks::new(at_once, params.block_count(), queue, patience);
         let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
         let mut hasher = Self {
             argon,
@@ -135,9 +138,15 @@ fn compute(
 /// kept because giving 19 MiB back and asking again, from many threads, leaves
 /// holes that the allocator cannot fill: every thread ended up holding 60 MiB.
 struct Desks {
-    free: Mutex<Vec<Vec<Block>>>,
+    room: Mutex<Room>,
     freed: Condvar,
+    queue: usize,
     patience: Duration,
+}
+
+struct Room {
+    free: Vec<Vec<Block>>,
+    waiting: usize,
 }
 
 /// A place taken, until it is dropped.
@@ -147,26 +156,36 @@ struct Desk<'a> {
 }
 
 impl Desks {
-    fn new(places: usize, blocks: usize, patience: Duration) -> Self {
+    fn new(places: usize, blocks: usize, queue: usize, patience: Duration) -> Self {
         Self {
-            free: Mutex::new(vec![vec![Block::default(); blocks]; places]),
+            room: Mutex::new(Room {
+                free: vec![vec![Block::default(); blocks]; places],
+                waiting: 0,
+            }),
             freed: Condvar::new(),
+            queue,
             patience,
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<Vec<Block>>> {
-        self.free.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Room> {
+        self.room.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Waits for a place, but not for ever.
+    /// Waits for a place, but not for ever, and not behind too many others.
     fn sit(&self) -> Option<Desk<'_>> {
-        let (mut free, _) = self
+        let mut room = self.lock();
+        if room.free.is_empty() && room.waiting >= self.queue {
+            return None;
+        }
+        room.waiting += 1;
+        let (mut room, _) = self
             .freed
-            .wait_timeout_while(self.lock(), self.patience, |free| free.is_empty())
+            .wait_timeout_while(room, self.patience, |room| room.free.is_empty())
             .unwrap_or_else(PoisonError::into_inner);
-        let memory = free.pop()?;
-        drop(free);
+        room.waiting -= 1;
+        let memory = room.free.pop()?;
+        drop(room);
         Some(Desk {
             desks: self,
             memory,
@@ -190,7 +209,10 @@ impl DerefMut for Desk<'_> {
 
 impl Drop for Desk<'_> {
     fn drop(&mut self) {
-        self.desks.lock().push(std::mem::take(&mut self.memory));
+        self.desks
+            .lock()
+            .free
+            .push(std::mem::take(&mut self.memory));
         self.desks.freed.notify_one();
     }
 }

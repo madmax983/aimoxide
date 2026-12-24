@@ -34,7 +34,7 @@ fn a_broken_hash_is_an_error() {
 
 #[test]
 fn a_full_house_is_busy_after_a_while() {
-    let p = Passwords::with(1, Duration::from_millis(20)).unwrap();
+    let p = Passwords::with(1, 1, Duration::from_millis(20)).unwrap();
     let turn = p.desks.sit().unwrap();
     assert!(matches!(p.hash("x"), Err(PasswordError::Busy)));
     assert!(matches!(p.verify("x", None), Err(PasswordError::Busy)));
@@ -44,7 +44,7 @@ fn a_full_house_is_busy_after_a_while() {
 
 #[test]
 fn no_more_than_the_limit_at_once() {
-    let desks = Desks::new(2, 1, Duration::from_secs(10));
+    let desks = Desks::new(2, 1, 6, Duration::from_secs(10));
     let (inside, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|s| {
         for _ in 0..8 {
@@ -57,14 +57,30 @@ fn no_more_than_the_limit_at_once() {
         }
     });
     assert_eq!(most.into_inner(), 2);
-    assert_eq!(desks.lock().len(), 2);
+    assert_eq!(desks.lock().free.len(), 2);
+}
+
+#[test]
+fn a_long_queue_turns_the_next_one_away_at_once() {
+    let desks = Desks::new(1, 1, 2, Duration::from_secs(60));
+    let turn = desks.sit().unwrap();
+    std::thread::scope(|s| {
+        let waiting: Vec<_> = (0..2).map(|_| s.spawn(|| desks.sit().is_some())).collect();
+        while desks.lock().waiting < 2 {
+            std::thread::yield_now();
+        }
+        assert!(desks.sit().is_none());
+        drop(turn);
+        assert!(waiting.into_iter().all(|one| one.join().unwrap()));
+    });
+    assert!(desks.sit().is_some());
 }
 
 #[test]
 fn the_memory_is_reused() {
     let p = Passwords::new().unwrap();
     let places = || {
-        let mut at: Vec<_> = p.desks.lock().iter().map(Vec::as_ptr).collect();
+        let mut at: Vec<_> = p.desks.lock().free.iter().map(Vec::as_ptr).collect();
         at.sort_unstable();
         at
     };

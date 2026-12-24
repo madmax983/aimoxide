@@ -15,6 +15,7 @@ pub(crate) const ADDRESS_HEADER: &str = "X-Test-Address";
 const BOT: &str = r#"
 namespace eval aimbot {}
 proc aimbot::reply {from text} {
+    if {[string match "loud *" [string tolower $text]]} { return [string toupper $text] }
     switch -- $text {
         empty   { return "" }
         long    { return [string repeat x 5000] }

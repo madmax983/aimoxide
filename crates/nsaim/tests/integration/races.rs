@@ -33,11 +33,15 @@ fn concurrent_edits_leave_one_truth() {
             });
         }
     });
+    amy.post("im", &json!({ "to": "Amy", "text": "done" }));
     let mut shown = Value::Null;
-    // Each thread made 7 changes of the buddy list and 3 of the block list;
-    // unblocking someone who is not blocked is none.
-    for _ in 0..4 * 10 {
-        shown = stream.expect("roster");
+    loop {
+        let event = stream.next().unwrap();
+        match event.kind.as_str() {
+            "roster" => shown = event.data,
+            "im" => break,
+            other => panic!("{other}"),
+        }
     }
     // What is stored is what a new session starts with.
     amy.browser.sign_on("Amy").ok();

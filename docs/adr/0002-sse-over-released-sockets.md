@@ -21,4 +21,6 @@ pool of threads, and holding one per buddy list would stop the server at `maxthr
 ## Consequences
 
 * A slow or dead client costs one task and at most 256 queued events; writes have a timeout.
+  A buddy list can take 50 kB, so an outbox holds only a mark that it changed, and the list is
+  looked up when the mark is sent.  Everything else is at most a few kB.
 * WebSockets would save a request per IM.  Not worth a protocol implementation at this scale.

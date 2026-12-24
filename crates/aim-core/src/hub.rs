@@ -31,7 +31,7 @@ use crate::event::Event;
 use crate::name::{NameKey, ScreenName};
 use crate::text::Profile;
 use crate::token::SessionToken;
-use session::Session;
+use session::{Queued, Session};
 use standing::Standing;
 use stream::Farewell;
 
@@ -210,16 +210,15 @@ impl Hub {
         self.session(*self.people.get(key)?)
     }
 
-    /// Queues an event for a session and notes that its stream has work.
+    /// Queues an event for a session.
     fn push(&mut self, serial: u64, event: impl Into<Arc<Event>>) {
-        if let Some(session) = self.sessions.get_mut(&serial) {
-            self.wakes.extend(session.push(event.into()));
-        }
+        self.queue(serial, Queued::Event(event.into()));
     }
 
-    fn push_me(&mut self, serial: u64) {
-        if let Some(me) = self.session(serial).map(Session::me) {
-            self.push(serial, Event::Me(me));
+    /// Queues something for a session and notes that its stream has work.
+    fn queue(&mut self, serial: u64, what: Queued) {
+        if let Some(session) = self.sessions.get_mut(&serial) {
+            self.wakes.extend(session.push(what));
         }
     }
 }

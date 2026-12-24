@@ -68,7 +68,9 @@ send IMs.
 IMs: burst 10, one per second at level 0, interval × (1 + level/25).
 Other session POSTs: burst 60, 5/s.  Typing notices over the limit are dropped
 silently.  Per client address (IPv6 by /64): sign-on burst 10 then 1/6 s,
-registration burst 5 then 1/600 s.
+registration burst 5 then 1/600 s; a password check of someone signed on
+(`/api/password`, `/api/delete`) counts as a sign-on.  At most two passwords are
+hashed at a time and four requests wait for it; the next gets 503.
 
 **Away.** An away person can still receive IMs.  The first IM from each sender in an
 away period is answered automatically with the away message (`auto: true`).
@@ -152,7 +154,7 @@ line of JSON>`.  A comment line every 15 s keeps proxies from idling the connect
 |---|---|
 | `hello` | `{me, groups, blocked: [name], serverTime, motd, missed: bool}`: full snapshot, replaces all client state except open conversations; first event of a fresh stream. `missed` = events were lost before it |
 | `self` | `me`: `{screenName, warning, awayMessage\|null, idleSince\|null, privacy, profile, signedOnAt}` |
-| `roster` | `{groups, blocked}` after a list change: `groups: [{name, buddies: [<buddy>]}]` |
+| `roster` | `{groups, blocked}` after a list change, once for changes in quick succession: `groups: [{name, buddies: [<buddy>]}]` |
 | `presence` | `<buddy>`: `{screenName, status: "online"\|"away"\|"offline", awayMessage\|null, idleSince\|null, warning, signedOnAt\|null}` |
 | `im` | `{id, from, text, style, auto: bool, at, warning}` (`warning`: sender's level) |
 | `typing` | `{from, state}` |
@@ -166,6 +168,10 @@ line of JSON>`.  A comment line every 15 s keeps proxies from idling the connect
 `hello` carries the id of the last event the session has already been sent, and undelivered
 events follow it, so a page reload never loses an IM.  When a resume point is still queued there
 is no `hello`: missed events simply follow.
+
+The state in `self` and `roster` is that of the moment they are sent, and of several that wait
+only the last is sent; so numbers can be left out.  While nobody is connected typing notices are
+not kept, except the `stopped` that closes an open one.
 
 The client uses `EventSource`.  On a fatal error it asks `GET /api/session`: signed on
 means reconnect, otherwise show Sign On.

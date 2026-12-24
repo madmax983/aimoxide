@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -219,8 +219,11 @@ impl Stream {
     /// The next event; `None` when the server has closed.
     pub(crate) fn next(&mut self) -> Option<Event> {
         let (mut id, mut kind) = (None, None);
+        let asked = Instant::now();
         loop {
             let line = self.line()?;
+            // The comments that keep the connection alive go on for ever.
+            assert!(asked.elapsed() < Duration::from_secs(40), "no event");
             match line.split_once(": ") {
                 Some(("id", value)) => {
                     let (mark, number) = value.split_once('-').unwrap();

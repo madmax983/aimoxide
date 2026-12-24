@@ -24,19 +24,63 @@ fn a_list_change_sends_the_new_roster() {
             group,
         },
     );
+    assert_eq!(world.read("Ann"), ["roster [Bob Away 'lunch'] blocked []"]);
     world.edit("Ann", &Edit::RemoveBuddy { name: name("bob") });
-    assert_eq!(
-        world.read("Ann"),
-        [
-            "roster [Bob Away 'lunch'] blocked []",
-            "roster [Bob Away 'lunch'] blocked []",
-            "roster [] blocked []",
-        ]
-    );
+    assert_eq!(world.read("Ann"), ["roster [] blocked []"]);
     // Off the list, no longer watched.
     world.away("Bob", None);
     assert_eq!(world.read("Ann"), [""; 0]);
     assert!(world.hub.watchers.is_empty());
+}
+
+/// Queued as they are, the lists of fifty people took half a gigabyte.
+#[test]
+fn only_the_last_of_many_changes_is_sent() {
+    let mut world = World::new();
+    world.on("Bob", &[]);
+    world.on("Ann", &[]);
+    world.edit("Ann", &add("Cat"));
+    world.away("Ann", Some("brb"));
+    world.im("Bob", "Ann", "hi").unwrap();
+    world.edit("Ann", &add("Bob"));
+    world.away("Bob", Some("lunch"));
+    world.away("Ann", None);
+    assert_eq!(
+        world.read("Ann"),
+        [
+            "im Bob: hi",
+            // As it is now, not as it was then.
+            "roster [Cat Offline, Bob Away 'lunch'] blocked []",
+            "presence Bob Away 'lunch'",
+            "self 0% [] None",
+        ]
+    );
+
+    // A client that lost them gets them again, and the current ones.
+    let (token, stream, written) = {
+        let ann = &world.clients["Ann"];
+        (ann.token, ann.stream, ann.written)
+    };
+    world.away("Bob", None);
+    world.hub.detach(stream, written, world.now);
+    world.edit("Ann", &Edit::RemoveBuddy { name: name("Cat") });
+    world.attach("Ann", token, Resume::After(written - 3));
+    assert_eq!(
+        world.read("Ann"),
+        [
+            "presence Bob Away 'lunch'",
+            "self 0% [] None",
+            "presence Bob Online",
+            "roster [Bob Online] blocked []",
+        ]
+    );
+
+    // Nobody looks at the lists of a session that is over.
+    world.edit("Ann", &add("Dan"));
+    world.im("Bob", "Ann", "bye").unwrap();
+    world.edit("Ann", &add("Eve"));
+    world.sign_off("Ann");
+    assert_eq!(world.read("Ann"), ["im Bob: bye", "bye SignedOff"]);
 }
 
 #[test]

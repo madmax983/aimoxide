@@ -81,9 +81,8 @@ impl World {
         loop {
             let batch = self.hub.poll(stream, seat.client.last(), self.now);
             assert!(batch.events.len() <= self.outbox + 2);
-            if !batch.open {
-                seat.client.allow_gap(&batch.events);
-            }
+            seat.client
+                .check_gaps(&batch.events, batch.open, self.outbox);
             seat.client.receive(&batch.events);
             if !batch.open || batch.events.is_empty() {
                 return batch.open;
@@ -155,6 +154,7 @@ impl World {
                 .contains(r#""replaced""#));
         }
         assert!(attached.events.len() <= self.outbox + 1);
+        seat.client.check_gaps(&attached.events, true, self.outbox);
         // The first batch is as mortal as any other.
         seat.client.offer(attached.events);
     }
@@ -170,6 +170,7 @@ impl World {
         let mut events = seat.client.take_offer();
         if events.is_empty() {
             events = self.hub.poll(stream, known, self.now).events;
+            seat.client.check_gaps(&events, true, self.outbox);
         }
         // `sure` were written, `got` arrived: a network can swallow the rest.
         let sure = events

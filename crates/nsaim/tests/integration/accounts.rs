@@ -90,6 +90,25 @@ fn changing_the_password_keeps_the_session() {
     other.sign_on_with("Amy", "battery staple").ok();
 }
 
+/// Each guess costs the server as much as a sign-on.
+#[test]
+fn passwords_are_not_checked_more_often_than_at_the_door() {
+    let srv = Server::start();
+    let amy = srv.person("Amy");
+    let guess = json!({ "password": "a guess it is" });
+    // The burst is ten, and signing on was the first.
+    for _ in 0..9 {
+        let answer = amy.browser.post("delete", &guess);
+        answer.is(401, "invalid_credentials");
+    }
+    amy.browser.post("delete", &guess).is(429, "rate_limited");
+    let change = json!({ "current": PASSWORD, "new": "battery staple" });
+    let answer = amy.browser.post("password", &change);
+    answer.is(429, "rate_limited");
+    // Anything else goes on.
+    amy.post("im", &json!({ "to": "Amy", "text": "hm" }));
+}
+
 #[test]
 fn a_deleted_account_is_gone() {
     let srv = Server::start();

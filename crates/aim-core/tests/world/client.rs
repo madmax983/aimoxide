@@ -81,14 +81,31 @@ impl Client {
         &self.typists
     }
 
-    /// A session that is over has no snapshot to offer for lost events: what
-    /// is left of them just comes before the `bye`.
-    pub(crate) fn allow_gap(&mut self, events: &[Numbered]) {
-        if let Some(first) = events.first() {
-            if first.event.kind() != "bye" && self.last.is_none_or(|last| last + 1 < first.id) {
-                self.last = Some(first.id - 1);
-                self.missed = true;
-            }
+    /// Checks which numbers a batch leaves out.  Of an open stream those are
+    /// states that a later event of the same batch replaces.  A session that
+    /// is over leaves its states out, and has no snapshot to offer for events
+    /// that its outbox did not hold.
+    pub(crate) fn check_gaps(&mut self, events: &[Numbered], open: bool, outbox: usize) {
+        let Some(end) = events.last().map(|event| event.id) else {
+            return;
+        };
+        if !open {
+            let first = end.saturating_sub(outbox as u64);
+            self.missed |= self.last.is_none_or(|last| last + 1 < first);
+            return;
+        }
+        let mut last = self.last;
+        for (n, numbered) in events.iter().enumerate() {
+            let next = last.is_some_and(|last| last + 1 == numbered.id);
+            assert!(
+                next || numbered.event.kind() == "hello"
+                    || events[n..]
+                        .iter()
+                        .any(|event| matches!(event.event.kind(), "self" | "roster")),
+                "{} after {last:?}",
+                numbered.id
+            );
+            last = Some(numbered.id);
         }
     }
 
@@ -108,7 +125,11 @@ impl Client {
                 self.last
             );
         } else {
-            assert_eq!(Some(id), self.last.map(|last| last + 1), "{kind}");
+            assert!(
+                kind == "bye" || self.last.is_some_and(|last| id > last),
+                "{kind} {id} after {:?}",
+                self.last
+            );
         }
         self.last = Some(id);
         match kind {

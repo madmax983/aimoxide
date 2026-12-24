@@ -4,6 +4,7 @@
 use aim_rules::bucket::Bucket;
 use aim_rules::warning::{may_send, Level};
 
+use super::session::Queued;
 use super::Hub;
 use crate::error::Error;
 use crate::limits::IM_RATE;
@@ -81,7 +82,7 @@ impl Hub {
         if let Some(session) = self.sessions.get_mut(&serial) {
             session.level = level;
         }
-        self.push_me(serial);
+        self.queue(serial, Queued::Me);
         self.announce(key);
     }
 }

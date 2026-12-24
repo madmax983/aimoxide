@@ -92,6 +92,9 @@ impl Confirmed {
     fn check(request: &Request<'_>, token: SessionToken, password: &str) -> Result<Self, ApiError> {
         let app = request.app;
         let name = app.live.with(|hub, now| hub.charge(&token, now))?;
+        // As costly as signing on, and as good a place to guess passwords.
+        app.limit(AddressLimits::sign_on, request.address())
+            .map_err(|_| Error::TooManyRequests)?;
         let found = app.store.lock().credentials(name.key())?;
         let hash = found.ok_or(Error::NotSignedOn)?.hash;
         if app.passwords.verify(password, Some(&hash))? {

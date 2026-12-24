@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use aim_rules::outbox::{Outbox, Resume as Replay};
 
-use super::session::Session;
+use super::session::{Queued, Session};
 use super::Hub;
 use crate::error::Error;
 use crate::event::{Bye, ByeReason, Event, Hello};
@@ -77,13 +77,13 @@ pub struct Batch {
 pub(super) struct Farewell {
     /// The outbox of an ended session.  A replaced stream has none: its
     /// events belong to the new stream.
-    outbox: Option<Outbox<Arc<Event>>>,
+    outbox: Option<Outbox<Queued>>,
     bye: Arc<Event>,
     since_ms: u64,
 }
 
 impl Farewell {
-    pub(super) fn new(outbox: Option<Outbox<Arc<Event>>>, bye: Bye, since_ms: u64) -> Self {
+    pub(super) fn new(outbox: Option<Outbox<Queued>>, bye: Bye, since_ms: u64) -> Self {
         Self {
             outbox,
             bye: Arc::new(Event::Bye(bye)),
@@ -100,7 +100,9 @@ impl Farewell {
         let (mut events, id) = match &self.outbox {
             Some(outbox) => {
                 let from = outbox.first().max(written.saturating_add(1));
-                (numbered(outbox, from), outbox.next())
+                // Its state is of no interest any more.
+                let events = numbered(outbox, from, |_| None);
+                (events, outbox.next())
             }
             None => (Vec::new(), written),
         };
@@ -115,13 +117,20 @@ impl Farewell {
     }
 }
 
-fn numbered(outbox: &Outbox<Arc<Event>>, from: u64) -> Vec<Numbered> {
+/// The events from a number on.  `look_up` says what a mark stands for, and
+/// that it stands for nothing if a later one says it all.
+fn numbered(
+    outbox: &Outbox<Queued>,
+    from: u64,
+    look_up: impl Fn(u64) -> Option<Event>,
+) -> Vec<Numbered> {
     (from..outbox.next())
         .filter_map(|id| {
-            outbox.get(id).map(|event| Numbered {
-                id,
-                event: Arc::clone(event),
-            })
+            let event = match outbox.get(id)? {
+                Queued::Event(event) => Arc::clone(event),
+                Queued::Me | Queued::Roster => Arc::new(look_up(id)?),
+            };
+            Some(Numbered { id, event })
         })
         .collect()
 }
@@ -130,6 +139,27 @@ impl Session {
     /// Notes that the attached stream has written everything up to `written`.
     fn wrote(&mut self, written: u64) {
         self.sent = self.sent.max(written.min(self.handed.unwrap_or(0)));
+    }
+
+    /// The events from a number on, with the state as it is now.  That may be
+    /// newer than its place among them, but what follows it leads there.
+    fn queued(&self, from: u64) -> Vec<Numbered> {
+        let last = |mark: fn(&Queued) -> bool| {
+            (from..self.outbox.next())
+                .rev()
+                .find(|&id| self.outbox.get(id).is_some_and(mark))
+        };
+        let me = last(|queued| matches!(queued, Queued::Me));
+        let roster = last(|queued| matches!(queued, Queued::Roster));
+        numbered(&self.outbox, from, |id| {
+            if me == Some(id) {
+                Some(Event::Me(self.me()))
+            } else if roster == Some(id) {
+                Some(Event::Roster(self.roster()))
+            } else {
+                None
+            }
+        })
     }
 }
 
@@ -231,7 +261,7 @@ impl Hub {
                 event,
             });
         }
-        events.extend(numbered(&session.outbox, from));
+        events.extend(session.queued(from));
         if let Some(last) = events.last() {
             session.handed = session.handed.max(Some(last.id));
         }

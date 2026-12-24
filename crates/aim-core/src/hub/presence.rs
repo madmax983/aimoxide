@@ -179,10 +179,20 @@ impl Hub {
 
     /// Notes and delivers a typing notice between two people who can reach
     /// each other.  `from` may be the bot.
+    ///
+    /// While the recipient's client is away only what closes an open notice
+    /// is kept for it: notices must not push IMs out of its outbox.
     pub(super) fn show_typing(&mut self, from: &ScreenName, to: &NameKey, state: TypingState) {
         let Some(&recipient) = self.people.get(to) else {
             return;
         };
+        let news = self.session(recipient).is_some_and(|session| match state {
+            TypingState::Stopped => session.typing_from.contains_key(from.key()),
+            TypingState::Typing | TypingState::Paused => session.stream().is_some(),
+        });
+        if !news {
+            return;
+        }
         let sender = self.people.get(from.key()).copied();
         if let Some(session) = sender.and_then(|serial| self.sessions.get_mut(&serial)) {
             if state == TypingState::Stopped {

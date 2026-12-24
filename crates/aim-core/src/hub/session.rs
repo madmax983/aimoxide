@@ -9,11 +9,25 @@ use aim_rules::session::{Lifecycle, Phase};
 
 use super::stream::StreamId;
 use crate::account::Account;
-use crate::event::{Buddy, Event, GroupView, Me, Status};
+use crate::event::{Buddy, Event, GroupView, Me, Roster, Status};
 use crate::limits::REQUEST_RATE;
 use crate::name::{NameKey, ScreenName};
 use crate::text::AwayText;
 use crate::token::SessionToken;
+
+/// What waits in an outbox.
+///
+/// It may wait there long after it was sent, for a client that lost it.  So
+/// what can be large and looked up again is only a mark, which becomes an
+/// event when it is handed out: five hundred buddies take some 50 kB, and
+/// every change of the list would keep them all once more.
+pub(super) enum Queued {
+    Event(Arc<Event>),
+    /// The person's own state has changed.
+    Me,
+    /// Their lists have changed.
+    Roster,
+}
 
 pub(super) struct Session {
     pub(super) serial: u64,
@@ -36,7 +50,7 @@ pub(super) struct Session {
     /// The view of every buddy, as last told to the client.
     pub(super) views: HashMap<NameKey, Buddy>,
     pub(super) life: Lifecycle,
-    pub(super) outbox: Outbox<Arc<Event>>,
+    pub(super) outbox: Outbox<Queued>,
     /// The last event known to have been written to a stream.
     pub(super) sent: u64,
     /// The highest number given to a stream; `None` before the first.  A
@@ -95,7 +109,7 @@ impl Session {
     }
 
     /// Queues an event and returns the stream that is to be woken.
-    pub(super) fn push(&mut self, event: Arc<Event>) -> Option<StreamId> {
+    pub(super) fn push(&mut self, event: Queued) -> Option<StreamId> {
         self.outbox.push(event)?;
         self.stream()
     }
@@ -125,6 +139,13 @@ impl Session {
             idle_since: self.idle_since,
             warning: self.level,
             signed_on_at: Some(self.signed_on_at),
+        }
+    }
+
+    pub(super) fn roster(&self) -> Roster {
+        Roster {
+            groups: self.groups(),
+            blocked: self.blocked(),
         }
     }
 

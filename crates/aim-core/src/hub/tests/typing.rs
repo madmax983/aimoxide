@@ -12,13 +12,42 @@ fn pair() -> World {
 #[test]
 fn notices_are_passed_on() {
     let mut world = pair();
-    for state in [Typing, Paused, Stopped, Stopped] {
+    for state in [Stopped, Typing, Paused, Stopped, Stopped] {
         world.typing("Ann", "bob", state);
     }
     assert_eq!(
         world.read("Bob"),
-        ["Ann Typing", "Ann Paused", "Ann Stopped", "Ann Stopped"]
+        ["Ann Typing", "Ann Paused", "Ann Stopped"]
     );
+}
+
+#[test]
+fn notices_do_not_push_out_what_waits_for_a_client_that_is_away() {
+    let mut world = World::with(Config {
+        outbox: 4,
+        ..Config::default()
+    });
+    world.on("Ann", &[]);
+    world.on("Bob", &[]);
+    world.typing("Ann", "Bob", Typing);
+    assert_eq!(world.read("Bob"), ["Ann Typing"]);
+    let (token, stream, written) = {
+        let bob = &world.clients["Bob"];
+        (bob.token, bob.stream, bob.written)
+    };
+    world.hub.detach(stream, written, world.now);
+
+    world.im("Ann", "Bob", "still there?").unwrap();
+    for _ in 0..10 {
+        world.typing("Ann", "Bob", Stopped);
+        world.typing("Ann", "Bob", Typing);
+        world.typing("Ann", "Bob", Paused);
+    }
+    world.attach("Bob", token, Resume::After(written));
+    // The open one is closed, for there is no `hello` that would.
+    assert_eq!(world.read("Bob"), ["im Ann: still there?", "Ann Stopped"]);
+    world.typing("Ann", "Bob", Typing);
+    assert_eq!(world.read("Bob"), ["Ann Typing"]);
 }
 
 #[test]

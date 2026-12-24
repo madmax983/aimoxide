@@ -56,6 +56,16 @@ fn the_bot_answers_like_a_person() {
         .is(403, "forbidden");
 }
 
+/// One crab in a message to it used to end the server.
+#[test]
+fn an_emoji_is_no_match_for_the_bot() {
+    let srv = Server::start();
+    let amy = srv.person("Amy");
+    let mut stream = amy.stream();
+    ask(&amy, "loud \u{1f980}\u{fe0f} hi");
+    assert_eq!(answer(&mut stream), "LOUD \u{1f980}\u{fe0f} HI");
+}
+
 #[test]
 fn a_broken_bot_apologises_and_the_log_stays_discreet() {
     let srv = Server::start();
@@ -65,7 +75,7 @@ fn a_broken_bot_apologises_and_the_log_stays_discreet() {
     assert!(answer(&mut stream).starts_with("Sorry"));
     let log = srv.log();
     assert!(
-        log.contains("nsaim: aimbot::reply: script error, aimbot::reply line 5"),
+        log.contains("nsaim: aimbot::reply: script error, aimbot::reply line 6"),
         "{log}"
     );
     assert!(!log.contains("cannot answer"), "{log}");

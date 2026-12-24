@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use super::session::Queued;
 use super::Hub;
 use crate::account::{Account, Edit};
 use crate::error::Error;
-use crate::event::{Event, Roster};
 use crate::name::NameKey;
 use crate::text::AwayText;
 use crate::token::SessionToken;
@@ -94,17 +94,11 @@ impl Hub {
 
         self.close_typing(serial, false);
         if me_changed {
-            self.push_me(serial);
+            self.queue(serial, Queued::Me);
         }
         if lists_changed {
             self.rebuild_views(serial);
-            if let Some(session) = self.session(serial) {
-                let roster = Roster {
-                    groups: session.groups(),
-                    blocked: session.blocked(),
-                };
-                self.push(serial, Event::Roster(roster));
-            }
+            self.queue(serial, Queued::Roster);
         }
         // Without a list change one's own views stay: privacy never hides
         // the people on one's own list.
@@ -114,7 +108,7 @@ impl Hub {
 
     /// Tells a person and everyone watching them that their state changed.
     fn show_change(&mut self, serial: u64) {
-        self.push_me(serial);
+        self.queue(serial, Queued::Me);
         if let Some(key) = self.session(serial).map(|session| session.key().clone()) {
             self.announce(&key);
         }
