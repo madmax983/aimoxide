@@ -239,6 +239,10 @@ fn pages_bot_and_shutdown() {
     assert!(ask("knock").contains("Knock knock!"));
     assert!(ask("[ns_shutdown] $env(HOME) nope").contains("Tough crowd"));
 
+    // Whoever leaves in the middle of a joke is not heckled later.
+    assert!(ask("knock").contains("Knock knock!"));
+    assert!(ask("help").contains("8ball"));
+
     // SIGTERM is how Fly stops a machine: say goodbye, then exit cleanly.
     let pid = srv.child.id().to_string();
     assert!(Command::new("kill")

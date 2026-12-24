@@ -46,11 +46,12 @@ proc aimbot::jokes {} {
 
 proc aimbot::knock {from} {
     set n [expr {int(rand() * [llength [jokes]])}]
-    nsv_set aimbot $from [list who $n]
+    nsv_set aimbot $from [list who $n [ns_time]]
     return "Knock knock!"
 }
 
-# Continue a knock-knock joke; empty if this is not part of one.
+# Continue a knock-knock joke; empty if this is not part of one.  A joke is
+# over when someone asks for help, or comes back to it after two minutes.
 proc aimbot::knock_next {from text} {
     if {![nsv_exists aimbot $from]} {
         return ""
@@ -59,11 +60,15 @@ proc aimbot::knock_next {from text} {
     if {[catch {nsv_get aimbot $from} state]} {
         return ""
     }
-    lassign $state step n
+    lassign $state step n when
+    if {$text eq "help" || [ns_time] - $when > 120} {
+        catch {nsv_unset aimbot $from}
+        return ""
+    }
     lassign [lindex [jokes] $n] name punch
     if {$step eq "who"} {
         if {[has $text who whos]} {
-            nsv_set aimbot $from [list punch $n]
+            nsv_set aimbot $from [list punch $n [ns_time]]
             return "$name."
         }
         catch {nsv_unset aimbot $from}
