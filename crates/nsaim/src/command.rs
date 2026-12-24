@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use aim_core::{check_password, ImText, ScreenName};
+use aim_core::{ImText, ScreenName};
 use ns_script::{command, get_index, wrong_args, Command, Exception, Interp, ScriptResult};
 
 use crate::app::{now_ms, App};
-use crate::password::PasswordError;
+use crate::password::{self, PasswordError};
 use crate::store::StoreError;
 
 /// Name, usage, and the least and the most arguments.
@@ -17,7 +17,7 @@ const SUBCOMMANDS: [(&str, &str, usize, usize); 10] = [
     ("count", "", 0, 0),
     ("kick", "name ?reason?", 1, 2),
     ("online", "", 0, 0),
-    ("resetpassword", "name newpassword", 2, 2),
+    ("resetpassword", "name", 1, 1),
     ("stats", "", 0, 0),
     ("unban", "name", 1, 1),
     ("whois", "name", 1, 1),
@@ -180,14 +180,17 @@ fn unban(app: &App, args: &[String]) -> Result<String, CommandError> {
     }
 }
 
+/// Gives an account a new password and returns it.  It is not an argument
+/// because the control port logs a mistaken command as it was typed.
 fn reset_password(app: &App, args: &[String]) -> Result<String, CommandError> {
     let name = ScreenName::parse(&args[0])?;
-    check_password(&args[1])?;
-    let hash = app.passwords.hash(&args[1])?;
+    let password = password::random()?;
+    let hash = app.passwords.hash(&password)?;
     let reason = "your password has been changed.";
     change_and_kick(app, name, reason, |db, name| {
         db.set_password(name.key(), &hash)
-    })
+    })?;
+    Ok(password)
 }
 
 /// Returns how many people it reached.

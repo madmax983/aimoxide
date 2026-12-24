@@ -163,8 +163,17 @@ impl Browser {
 
     /// Opens the event stream, resuming after `last` if given.
     pub(crate) fn stream(&self, last: Option<&str>) -> Stream {
+        self.stream_at("/api/stream", last)
+    }
+
+    /// The same as a page that was loaded again, which has seen `last`.
+    pub(crate) fn stream_since(&self, last: &str) -> Stream {
+        self.stream_at(&format!("/api/stream?after={last}"), None)
+    }
+
+    pub(crate) fn stream_at(&self, path: &str, last: Option<&str>) -> Stream {
         let resume = last.map_or_else(String::new, |id| format!("Last-Event-ID: {id}\r\n"));
-        let head = self.head("GET", "/api/stream", &resume);
+        let head = self.head("GET", path, &resume);
         let mut stream = Stream {
             lines: BufReader::new(self.connect(&format!("{head}\r\n"))),
             mark: String::new(),

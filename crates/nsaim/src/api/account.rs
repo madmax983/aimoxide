@@ -43,10 +43,15 @@ pub(super) fn register(request: &Request<'_>) -> Result<Reply, ApiError> {
             return Err(ApiError::Invite);
         }
     }
+    // Before looking the name up: whoever has no registrations left must not
+    // learn from the answer who exists.
+    app.limit(
+        |limits, address, now| limits.may_register(address, now),
+        address,
+    )?;
     if app.store.lock().credentials(name.key())?.is_some() {
         // Trying names is what new people do, so it does not use up their few
-        // registrations.  But it is not free, and when it is refused it looks
-        // like a refused registration, so it does not tell who exists.
+        // registrations.  But it is not free.
         app.limit(AddressLimits::sign_on, address)
             .map_err(|_| Error::TooManyRegistrations)?;
         return Err(ApiError::NameTaken);

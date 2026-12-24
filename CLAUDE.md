@@ -25,7 +25,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 node --test 'home/servers/aim/pages/js/test/*.test.js'
 ./run-dev.sh                       # http://localhost:8000
-(cd e2e && npm ci && npx playwright test)
+(cd e2e && npm ci && npx playwright install chromium && npx playwright test)  # while the server runs
 verus --crate-type=lib crates/aim-rules/src/lib.rs
 cargo llvm-cov --workspace --summary-only --fail-under-lines 85
 git config core.hooksPath .githooks

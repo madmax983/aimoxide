@@ -62,7 +62,7 @@ impl Hub {
                 person.away.clone(),
             ),
         };
-        let id = self.next_im();
+        let id = self.next_im(now_ms);
         self.stats.ims += 1;
         if let Some(recipient) = recipient {
             let im = Im {
@@ -95,7 +95,7 @@ impl Hub {
     /// Delivers an away message as the automatic answer to an IM.
     fn answer(&mut self, to: u64, from: &ScreenName, text: ImText, now_ms: u64) {
         let im = Im {
-            id: self.next_im(),
+            id: self.next_im(now_ms),
             from: from.clone(),
             text,
             style: Style::default(),
@@ -180,7 +180,7 @@ impl Hub {
         let Some((serial, from)) = self.bot_reaches(to) else {
             return false;
         };
-        let id = self.next_im();
+        let id = self.next_im(now_ms);
         let im = Im {
             id,
             from,
@@ -212,8 +212,11 @@ impl Hub {
         serials.len()
     }
 
-    fn next_im(&mut self) -> u64 {
-        self.last_im += 1;
+    /// The number of a new IM.  It grows with the time and not with the
+    /// messages, whose number is nobody's business, and so also differs from
+    /// all that clients remember from before a restart.
+    fn next_im(&mut self, now_ms: u64) -> u64 {
+        self.last_im = (self.last_im + 1).max(now_ms.saturating_mul(1_000));
         self.last_im
     }
 }

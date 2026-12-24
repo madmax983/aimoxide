@@ -28,7 +28,9 @@ pub use event::{
     Buddy, Bye, ByeReason, Event, GroupView, Hello, Im, Me, Roster, Status, Typing, TypingState,
     Warned,
 };
-pub use hub::{Attached, Batch, Bot, Config, Hub, Info, Numbered, Sent, Stats, StreamId, Warning};
+pub use hub::{
+    Attached, Batch, Bot, Config, Hub, Info, Numbered, Resume, Sent, Stats, StreamId, Warning,
+};
 pub use limits::{MAX_BLOCKS, MAX_BUDDIES, MAX_GROUPS};
 pub use name::{is_reserved, NameKey, ScreenName};
 pub use style::{Color, Font, FontSize, Style};

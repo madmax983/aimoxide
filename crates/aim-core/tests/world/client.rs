@@ -17,6 +17,9 @@ pub(crate) struct Client {
     offered: Vec<Numbered>,
     /// IMs from people by number, over all reloads of this session.
     pub(crate) ims: BTreeMap<u64, Value>,
+    /// Whether something was written that never arrived.  Only a client that
+    /// says where it was gets it.
+    pub(crate) robbed: bool,
     /// Whether a `hello` ever said that events were lost.
     pub(crate) missed: bool,
 }
@@ -29,8 +32,15 @@ fn key(name: &Value) -> String {
 }
 
 impl Client {
-    /// The page is loaded again: all is forgotten, but for the test's records.
+    /// The page is loaded again, but remembers how far it was.
     pub(crate) fn reload(&mut self) {
+        self.view = Value::Null;
+        self.typists.clear();
+        self.offered.clear();
+    }
+
+    /// Another page: all is forgotten, but for the test's records.
+    pub(crate) fn forget(&mut self) {
         let (ims, missed) = (std::mem::take(&mut self.ims), self.missed);
         *self = Self {
             ims,

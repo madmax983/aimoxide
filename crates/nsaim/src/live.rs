@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use aim_core::{Account, Batch, Config, Error, Hub, Numbered, ScreenName, SessionToken, StreamId};
+use aim_core::{
+    Account, Batch, Config, Error, Hub, Numbered, Resume, ScreenName, SessionToken, StreamId,
+};
 use tokio::sync::Notify;
 
 use crate::app::now_ms;
@@ -97,21 +99,28 @@ impl Live {
         })
     }
 
-    /// Connects a stream.  `last_event_id` is the client's, as
-    /// [`Stream::event_id`] made it; one from another session, whose numbers mean
-    /// something else, or from nowhere is ignored.  Also returns the first
-    /// events to write.
+    /// Connects a stream.  `last_event_id` and `after` are ids as
+    /// [`Stream::event_id`] made them: the last event the client has seen, and
+    /// the same from a client that needs a `hello` nevertheless.  One from another
+    /// session, whose numbers mean something else, or from nowhere is ignored.
+    /// Also returns the first events to write.
     pub(crate) fn attach(
         self: &Arc<Self>,
         token: &SessionToken,
         last_event_id: Option<&str>,
+        after: Option<&str>,
     ) -> Result<(Stream, Vec<Numbered>), Error> {
         self.with_inner(|inner, now| {
             let mark = inner.hub.signed_on_at(token).ok_or(Error::NotSignedOn)?;
-            let resume = last_event_id
-                .and_then(|id| id.split_once('-'))
-                .filter(|(session, _)| *session == mark.to_string())
-                .and_then(|(_, event)| event.parse().ok());
+            let number = |id: &str| {
+                let (session, event) = id.trim().split_once('-')?;
+                (session == mark.to_string()).then(|| event.parse().ok())?
+            };
+            let resume = match (last_event_id.and_then(number), after.and_then(number)) {
+                (Some(seen), _) => Resume::After(seen),
+                (None, Some(seen)) => Resume::Since(seen),
+                (None, None) => Resume::Fresh,
+            };
             let attached = inner.hub.attach(token, resume, now)?;
             let notify = Arc::new(Notify::new());
             // Under the same lock, so no wakeup can miss it.
@@ -120,7 +129,7 @@ impl Live {
             // accepted, so it is the last event written.  Otherwise nothing
             // has been written yet.
             let written = match resume {
-                Some(id) if attached.events.is_empty() => id,
+                Resume::After(seen) if attached.events.is_empty() => seen,
                 _ => 0,
             };
             let stream = Stream {

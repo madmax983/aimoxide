@@ -14,12 +14,12 @@ mod model;
 mod op;
 
 use aim_core::{
-    AwayText, Bot, Config, Edit, Error, Hub, ImText, Profile, ScreenName, SessionToken, StreamId,
-    Style, TypingState,
+    AwayText, Bot, Config, Edit, Error, Hub, ImText, Profile, Resume, ScreenName, SessionToken,
+    StreamId, Style, TypingState,
 };
 use client::Client;
 use model::{Model, PEOPLE};
-use op::{op, typed, Op, NAMES};
+use op::{op, typed, Op, Return, NAMES};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -124,15 +124,26 @@ impl World {
         });
     }
 
-    fn attach(&mut self, p: usize, resume: bool) {
+    fn attach(&mut self, p: usize, back: Return) {
         let Some(seat) = &mut self.seats[p] else {
             return;
         };
-        let last = seat.client.resume_point().filter(|_| resume);
-        if last.is_none() {
-            seat.client.reload();
-        }
-        let attached = self.hub.attach(&seat.token, last, self.now).unwrap();
+        let seen = seat.client.resume_point();
+        let resume = match (back, seen) {
+            // Without a hello this page has no event to resume after.
+            (Return::Resumed, Some(seen)) if !seat.client.view().is_null() => Resume::After(seen),
+            (Return::Fresh, _) if !seat.client.robbed => {
+                seat.client.forget();
+                Resume::Fresh
+            }
+            (_, Some(seen)) => {
+                seat.client.reload();
+                Resume::Since(seen)
+            }
+            (_, None) => Resume::Fresh,
+        };
+        seat.client.robbed = false;
+        let attached = self.hub.attach(&seat.token, resume, self.now).unwrap();
         if let Some(older) = seat.stream.replace(attached.stream) {
             let batch = self.hub.poll(older, 0, self.now);
             assert!(!batch.open);
@@ -160,13 +171,22 @@ impl World {
         if events.is_empty() {
             events = self.hub.poll(stream, known, self.now).events;
         }
-        events.truncate(got);
+        // `sure` were written, `got` arrived: a network can swallow the rest.
         let sure = events
             .iter()
             .take(sure)
             .map(|event| event.id)
             .next_back()
             .unwrap_or(known);
+        events.truncate(got);
+        // Without any event there is no resume point to return with.
+        let arrived = events.last().map_or(known, |event| event.id);
+        let sure = if seat.client.resume_point().is_none() && events.is_empty() {
+            known
+        } else {
+            sure
+        };
+        seat.client.robbed |= sure > arrived;
         seat.client.receive(&events);
         self.hub.detach(stream, sure, self.now);
         self.model.detach(p, self.now);
@@ -253,8 +273,8 @@ impl World {
                     self.ended(p, "kicked");
                 }
             }
-            Op::Attach(p, resume) => {
-                self.attach(p, resume);
+            Op::Attach(p, back) => {
+                self.attach(p, back);
                 self.model.attach(p);
             }
             Op::Die(p, got, sure) => self.die(p, got, sure),
@@ -321,13 +341,13 @@ impl World {
 
     /// Lets everyone catch up, reconnecting those without a stream, and
     /// compares what they see.
-    fn check_views(&mut self, reload: bool) {
+    fn check_views(&mut self, back: Return) {
         for (p, name) in NAMES.iter().enumerate().take(PEOPLE) {
             if self.seats[p]
                 .as_ref()
                 .is_some_and(|seat| seat.stream.is_none())
             {
-                self.run(Op::Attach(p, !reload));
+                self.run(Op::Attach(p, back));
             }
             assert!(self.catch_up(p));
             if let Some(seat) = &self.seats[p] {
@@ -348,7 +368,7 @@ proptest! {
     #[test]
     fn clients_see_the_world_as_it_is(
         outbox in prop_oneof![Just(256usize), 2..8usize],
-        reload in any::<bool>(),
+        back in prop_oneof![Just(Return::Resumed), Just(Return::Fresh), Just(Return::Reloaded)],
         ops in vec(op(), 1..150),
     ) {
         let mut world = World::new(outbox);
@@ -356,9 +376,9 @@ proptest! {
             world.run(op);
             world.check();
             if n % 40 == 39 {
-                world.check_views(!reload);
+                world.check_views(Return::Resumed);
             }
         }
-        world.check_views(reload);
+        world.check_views(back);
     }
 }

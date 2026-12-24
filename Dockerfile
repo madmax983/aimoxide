@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.97-bookworm AS build
+FROM rust:1.100-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends tcl8.6-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -11,9 +11,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/aimoxide /usr/local/bin/aimoxide
 
 FROM debian:bookworm-slim
-# tini reaps and forwards signals; telnet reaches the control port over `fly ssh`.
+# tini reaps and forwards signals; telnet reaches the control port over `fly ssh`,
+# and sqlite3 makes backups.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libtcl8.6 tcl8.6 tini telnet \
+    && apt-get install -y --no-install-recommends libtcl8.6 tcl8.6 tini telnet sqlite3 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1999 --no-create-home --shell /usr/sbin/nologin aim
 WORKDIR /app

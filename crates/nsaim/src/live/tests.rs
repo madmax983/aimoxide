@@ -37,7 +37,7 @@ async fn a_wakeup_before_the_wait_is_not_lost() {
     let live = live();
     sign_on(&live, "Amy", 1);
     sign_on(&live, "Bob", 2);
-    let (mut stream, first) = live.attach(&token(1), None).unwrap();
+    let (mut stream, first) = live.attach(&token(1), None, None).unwrap();
     assert_eq!(kinds(&first), ["hello"]);
     stream.wrote(first[0].id);
     assert_eq!(stream.poll().events, []);
@@ -53,7 +53,7 @@ fn a_dropped_stream_is_detached_and_forgotten() {
     let live = live();
     sign_on(&live, "Amy", 1);
     sign_on(&live, "Bob", 2);
-    let (stream, _) = live.attach(&token(1), None).unwrap();
+    let (stream, _) = live.attach(&token(1), None, None).unwrap();
     assert_eq!(live.lock().streams.len(), 1);
     drop(stream);
     assert!(live.lock().streams.is_empty());
@@ -68,12 +68,12 @@ fn a_resumed_stream_starts_where_the_client_was() {
     sign_on(&live, "Amy", 1);
     sign_on(&live, "Bob", 2);
     im(&live, 2, "amy", "hi");
-    let (mut stream, first) = live.attach(&token(1), None).unwrap();
+    let (mut stream, first) = live.attach(&token(1), None, None).unwrap();
     let last = first.last().unwrap().id;
     stream.wrote(last);
     let id = stream.event_id(last);
     drop(stream);
-    let (stream, first) = live.attach(&token(1), Some(&id)).unwrap();
+    let (stream, first) = live.attach(&token(1), Some(&id), None).unwrap();
     assert_eq!(first, []);
     // Ending the session must not repeat what the client has.
     live.with(|hub, now| hub.sign_off(&token(1), now)).unwrap();
@@ -96,7 +96,7 @@ fn signing_on_as_someone_else_ends_the_browsers_older_session() {
 fn shutdown_waits_for_goodbyes_but_not_for_ever() {
     let live = live();
     sign_on(&live, "Amy", 1);
-    let (stream, _) = live.attach(&token(1), None).unwrap();
+    let (stream, _) = live.attach(&token(1), None, None).unwrap();
     let began = Instant::now();
     live.shutdown(Duration::from_millis(50));
     assert!(began.elapsed() >= Duration::from_millis(50));

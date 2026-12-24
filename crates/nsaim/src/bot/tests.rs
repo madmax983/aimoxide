@@ -33,7 +33,7 @@ async fn answers_come_in_the_order_of_the_questions() {
     let live = Arc::new(Live::new(config, 0));
     let (queue, amy) = (Queue::default(), key("Amy"));
     sign_on(&live, "Amy", 1);
-    let (mut stream, first) = live.attach(&token(1), None).unwrap();
+    let (mut stream, first) = live.attach(&token(1), None, None).unwrap();
     stream.wrote(first[0].id);
     let mut turns: Vec<_> = (0..4).map(|_| queue.turn(&amy)).collect();
     let mut tasks = Vec::new();

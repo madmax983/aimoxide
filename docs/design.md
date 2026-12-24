@@ -48,6 +48,9 @@ only.
 **Outbox.** Each session has a bounded queue (256) of events numbered 1, 2, 3...
 A stream that reconnects with `Last-Event-ID` for `n` gets everything after `n`
 with no gap, or, when that is no longer in the queue or belongs to an earlier session, a fresh `hello` snapshot.
+Browsers send that header only when they reconnect by themselves.  A page that opens a new stream (loaded
+again, or giving up on a dead one) asks for `/api/stream?after=n` instead and gets a `hello` *and* everything
+after `n`, because what the server wrote may have died on the way.
 
 **Visibility.** A *permits* B unless A blocks B, or A's privacy is `buddies` and
 B is not on A's buddy list.  A and B are *visible* to each other only when each
@@ -110,7 +113,7 @@ The session cookie is `aimsid` (`__Host-aimsid` when secure cookies are on):
 | `POST /api/register` | `{screenName, password, invite?}` | `{screenName}`; does not sign on |
 | `POST /api/signon` | `{screenName, password}` | `{screenName}` + cookie |
 | `POST /api/signoff` | `{}` | `{}` + cookie cleared |
-| `GET /api/stream` | | SSE, below; 401 if not signed on |
+| `GET /api/stream` | `?after=ID`, optional | SSE, below; 401 if not signed on |
 | `POST /api/im` | `{to, text, style?}` | `{id, at, to}` (`to` in display form); the sender renders its own copy |
 | `POST /api/typing` | `{to, state: "typing"\|"paused"\|"stopped"}` | `{}` (also when dropped or not visible) |
 | `POST /api/away` | `{message: string\|null}` | `{}` |
@@ -180,7 +183,7 @@ is sent back as an IM after a short typing notice.  User text is only ever passe
 For ADP pages, `bot.tcl` and the control port (`nscp`):
 `aim count`, `aim online` (list), `aim stats` (key/value list: `online`, `peak`, `accounts`, `ims`,
 `signons`, `uptime`), `aim whois name` (key/value list), `aim kick name ?reason?`,
-`aim ban name`, `aim unban name`, `aim resetpassword name newpassword`,
+`aim ban name`, `aim unban name`, `aim resetpassword name` (gives them a random one and returns it),
 `aim broadcast text`.  Bot: `aim botname`.
 
 ## Module configuration

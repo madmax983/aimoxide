@@ -34,6 +34,16 @@ impl AddressLimits {
         }
     }
 
+    /// Whether [`register`](Self::register) would be granted now.
+    pub fn may_register(&self, address: IpAddr, now_ms: u64) -> Result<(), Error> {
+        let bucket = self.registrations.0.get(&client(address)).copied();
+        if bucket.is_none_or(|mut bucket| bucket.try_take(now_ms, REGISTRATION_RATE)) {
+            Ok(())
+        } else {
+            Err(Error::TooManyRegistrations)
+        }
+    }
+
     /// Counts one registration attempt.
     pub fn register(&mut self, address: IpAddr, now_ms: u64) -> Result<(), Error> {
         if self.registrations.take(address, now_ms, REGISTRATION_RATE) {

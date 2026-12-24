@@ -36,7 +36,7 @@ use standing::Standing;
 use stream::Farewell;
 
 pub use presence::Info;
-pub use stream::{Attached, Batch, Numbered, StreamId};
+pub use stream::{Attached, Batch, Numbered, Resume, StreamId};
 pub use talk::{Sent, Warning};
 
 /// The resident bot: always online, never warned, never the one to start.
@@ -125,9 +125,7 @@ impl Hub {
             closing: HashMap::new(),
             wakes: BTreeSet::new(),
             last_serial: 0,
-            // Clients outlive the server: a message after a restart must not
-            // get the number of one before it.
-            last_im: now_ms.saturating_mul(1_000),
+            last_im: 0,
             stats: Stats::default(),
         }
     }

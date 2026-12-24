@@ -50,7 +50,7 @@ fn a_second_sign_on_ends_the_first_session_everywhere() {
     assert!(hub.account(&old).is_none());
     assert_eq!(hub.charge(&old, now).map(drop), gone);
     assert_eq!(hub.sign_off(&old, now).map(drop), gone);
-    assert_eq!(hub.attach(&old, None, now).map(drop), gone);
+    assert_eq!(hub.attach(&old, Resume::Fresh, now).map(drop), gone);
     assert_eq!(
         hub.im(&old, &ann, text("hi"), Style::default(), now)
             .map(drop),

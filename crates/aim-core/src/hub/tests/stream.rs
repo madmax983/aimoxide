@@ -30,7 +30,7 @@ fn hello_is_a_full_snapshot() {
     let mut account = account("Ann", &["bob", "Cat"]);
     account.apply(&block("Bad Guy")).unwrap();
     let token = world.sign_on(account).unwrap();
-    let attached = world.hub.attach(&token, None, NOON + 3).unwrap();
+    let attached = world.hub.attach(&token, Resume::Fresh, NOON + 3).unwrap();
     assert_eq!(ids(&attached.events), [0]);
     let Event::Hello(hello) = &*attached.events[0].event else {
         panic!("{attached:?}")
@@ -85,7 +85,7 @@ fn a_reload_gets_a_hello_and_everything_not_yet_written() {
     world.hub.detach(stream, 1, NOON);
     notice(&mut world, "four");
     assert_eq!(world.hub.take_wakes(), [stream], "from before the detach");
-    let attached = world.hub.attach(&token, None, NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(ids(&attached.events), [1, 2, 3, 4]);
     assert_eq!(
         lines(&attached.events),
@@ -93,11 +93,11 @@ fn a_reload_gets_a_hello_and_everything_not_yet_written() {
     );
     // This one died before it wrote anything.
     world.hub.detach(attached.stream, 0, NOON);
-    let again = world.hub.attach(&token, None, NOON).unwrap();
+    let again = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(again.events, attached.events);
     // This one wrote it all.
     world.hub.detach(again.stream, 4, NOON);
-    let last = world.hub.attach(&token, None, NOON).unwrap();
+    let last = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(lines(&last.events), ["hello []"]);
     assert_eq!(ids(&last.events), [4]);
 }
@@ -113,17 +113,39 @@ fn a_reconnect_continues_without_a_hello() {
     assert_eq!(world.hub.poll(stream, 0, NOON).events.len(), 3);
     world.hub.detach(stream, 3, NOON);
     // Written is not received: the client's word counts.
-    let attached = world.hub.attach(&token, Some(1), NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::After(1), NOON).unwrap();
     assert_eq!(lines(&attached.events), ["notice two", "notice three"]);
     world.hub.detach(attached.stream, 0, NOON);
-    let fresh = world.hub.attach(&token, None, NOON).unwrap();
+    let fresh = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(
         lines(&fresh.events),
         ["hello []", "notice two", "notice three"]
     );
     // Everything received, reported by the client before by the stream.
-    let attached = world.hub.attach(&token, Some(3), NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::After(3), NOON).unwrap();
     assert_eq!(attached.events, []);
+}
+
+#[test]
+fn a_page_loaded_again_gets_a_hello_and_what_it_missed() {
+    let mut world = ann();
+    let token = world.token("Ann");
+    let stream = world.clients["Ann"].stream;
+    for message in ["one", "two", "three"] {
+        notice(&mut world, message);
+    }
+    assert_eq!(world.hub.poll(stream, 0, NOON).events.len(), 3);
+    // All of it was written, but the network swallowed the last two.
+    world.hub.detach(stream, 3, NOON);
+    let attached = world.hub.attach(&token, Resume::Since(1), NOON).unwrap();
+    assert_eq!(
+        lines(&attached.events),
+        ["hello []", "notice two", "notice three"]
+    );
+    assert_eq!(ids(&attached.events), [1, 2, 3]);
+    // A number that was never given out means nothing.
+    let attached = world.hub.attach(&token, Resume::Since(9), NOON).unwrap();
+    assert_eq!(ids(&attached.events), [1, 2, 3]);
 }
 
 #[test]
@@ -131,13 +153,16 @@ fn a_resume_point_from_another_session_gets_a_hello() {
     let mut world = ann();
     let token = world.sign_on(account("Ann", &[])).unwrap();
     // Nothing was ever given to this session's client, not even a hello.
-    let attached = world.hub.attach(&token, Some(0), NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::After(0), NOON).unwrap();
     assert_eq!(lines(&attached.events), ["hello []"]);
     notice(&mut world, "one");
-    let attached = world.hub.attach(&token, Some(7), NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::After(7), NOON).unwrap();
     assert_eq!(lines(&attached.events), ["hello []", "notice one"]);
     assert_eq!(ids(&attached.events), [0, 1]);
-    let attached = world.hub.attach(&token, Some(u64::MAX), NOON).unwrap();
+    let attached = world
+        .hub
+        .attach(&token, Resume::After(u64::MAX), NOON)
+        .unwrap();
     assert_eq!(attached.events.len(), 2);
 }
 
@@ -161,15 +186,15 @@ fn a_hello_says_when_events_were_lost() {
         "notice five",
     ];
     // It keeps saying so until a hello has arrived.
-    for last in [None, Some(0), None] {
-        let attached = world.hub.attach(&token, last, NOON).unwrap();
+    for resume in [Resume::Fresh, Resume::After(0), Resume::Since(0)] {
+        let attached = world.hub.attach(&token, resume, NOON).unwrap();
         assert_eq!(lines(&attached.events), expected);
         assert_eq!(ids(&attached.events), [2, 3, 4, 5]);
         world.hub.detach(attached.stream, 0, NOON);
     }
-    let attached = world.hub.attach(&token, None, NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     world.hub.detach(attached.stream, 2, NOON);
-    let attached = world.hub.attach(&token, None, NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(lines(&attached.events)[0], "hello []");
 }
 
@@ -198,7 +223,7 @@ fn a_newer_stream_replaces_the_older() {
     let older = world.clients["Ann"].stream;
     notice(&mut world, "one");
     let _ = world.hub.take_wakes();
-    let newer = world.hub.attach(&token, None, NOON).unwrap();
+    let newer = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(world.hub.take_wakes(), [older]);
     assert_eq!(lines(&newer.events), ["hello []", "notice one"]);
     // The older one is told, and leaves the event to the newer.
@@ -228,7 +253,7 @@ fn an_ended_session_delivers_what_was_left_and_then_the_bye() {
     world.sign_off("Ann");
     assert_eq!(world.hub.take_wakes(), [stream]);
     assert_eq!(
-        world.hub.attach(&token, None, NOON).map(drop),
+        world.hub.attach(&token, Resume::Fresh, NOON).map(drop),
         Err(Error::NotSignedOn)
     );
     let batch = world.hub.poll(stream, 2, NOON);
@@ -270,6 +295,6 @@ fn a_stream_cannot_claim_events_it_was_not_given() {
     let Client { stream, token, .. } = world.clients["Ann"];
     notice(&mut world, "one");
     world.hub.detach(stream, 99, NOON);
-    let attached = world.hub.attach(&token, None, NOON).unwrap();
+    let attached = world.hub.attach(&token, Resume::Fresh, NOON).unwrap();
     assert_eq!(lines(&attached.events), ["hello []", "notice one"]);
 }

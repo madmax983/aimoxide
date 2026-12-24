@@ -22,7 +22,7 @@ fn start(
     buffer: usize,
 ) -> (DuplexStream, tokio::task::JoinHandle<()>) {
     let (client, server) = duplex(buffer);
-    let (stream, first) = live.attach(&token(1), None).unwrap();
+    let (stream, first) = live.attach(&token(1), None, None).unwrap();
     (client, tokio::spawn(run(stream, server, first)))
 }
 

@@ -28,6 +28,18 @@ pub(crate) enum PasswordError {
     Random(#[from] getrandom::Error),
 }
 
+/// A password for someone who forgot theirs: 80 random bits, without letters and
+/// digits that look alike.
+pub(crate) fn random() -> Result<String, PasswordError> {
+    const LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+    let mut random = [0_u8; 16];
+    getrandom::fill(&mut random)?;
+    Ok(random
+        .iter()
+        .map(|byte| char::from(LETTERS[usize::from(byte % 32)]))
+        .collect())
+}
+
 /// The password hasher.
 pub(crate) struct Passwords {
     argon: Argon2<'static>,

@@ -71,13 +71,15 @@ fn actions() {
     assert_eq!(srv.tcl("aim unban bob").unwrap(), "");
     bob.browser.sign_on("Bob").ok();
 
-    assert_eq!(srv.tcl("aim resetpassword amy {new password}").unwrap(), "");
+    let new = srv.tcl("aim resetpassword amy").unwrap();
+    assert!(new.len() == 16 && new.bytes().all(|b| b.is_ascii_alphanumeric()));
+    assert_ne!(srv.tcl("aim resetpassword Bob").unwrap(), new);
     at_amy.expect_bye("kicked");
     let browser = srv.browser();
     browser
         .sign_on_with("Amy", PASSWORD)
         .is(401, "invalid_credentials");
-    browser.sign_on_with("Amy", "new password").ok();
+    browser.sign_on_with("Amy", &new).ok();
 }
 
 #[test]
@@ -96,11 +98,9 @@ fn mistakes_are_tcl_errors() {
         ("aim ban Nobody", "there is no account \"Nobody\""),
         ("aim unban Nobody", "there is no account"),
         ("aim whois Nobody", "there is no account"),
-        (
-            "aim resetpassword Nobody password123",
-            "there is no account",
-        ),
-        ("aim resetpassword Amy short", "too short"),
+        ("aim resetpassword Nobody", "there is no account"),
+        // A password in the command would end up in the log with a mistake.
+        ("aim resetpassword Amy password123", "wrong # args"),
         ("aim broadcast { }", "empty"),
     ] {
         let e = srv.tcl(script).unwrap_err();

@@ -109,6 +109,40 @@ fn a_resume_point_belongs_to_its_session() {
     amy.browser.stream(Some(&old)).expect("hello");
 }
 
+/// What the server wrote may never have arrived, and a page that was loaded
+/// again, or that opens a new `EventSource`, has no `Last-Event-ID` to say so.
+#[test]
+fn a_page_that_says_where_it_was_misses_nothing() {
+    let srv = Server::start();
+    let (amy, bob) = (srv.person("Amy"), srv.person("Bob"));
+    let mut stream = amy.stream();
+    bob.im(&amy, "one");
+    stream.expect("im");
+    let seen = stream.id();
+    bob.im(&amy, "two");
+    // Written, but suppose that the network swallowed it.
+    stream.expect("im");
+    drop(stream);
+
+    let mut stream = amy.browser.stream_since(&seen);
+    stream.expect("hello");
+    assert_eq!(stream.expect("im")["text"], "two");
+    let last = stream.id();
+    drop(stream);
+
+    // The browser reconnects to the same address by itself: what it says then
+    // is newer.
+    let path = format!("/api/stream?after={seen}");
+    let mut stream = amy.browser.stream_at(&path, Some(&last));
+    bob.im(&amy, "three");
+    assert_eq!(stream.next().unwrap().data["text"], "three");
+
+    // Nonsense is no resume point.
+    for after in ["", "1", "x-y", "1-1"] {
+        amy.browser.stream_since(after).expect("hello");
+    }
+}
+
 #[test]
 fn files_are_revalidated_after_a_deploy() {
     let srv = Server::start();

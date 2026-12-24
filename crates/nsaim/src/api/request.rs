@@ -7,7 +7,7 @@ use nsd::ConnRef;
 use serde::de::DeserializeOwned;
 
 use super::error::ApiError;
-use super::find_header;
+use super::{find_header, last_header};
 use crate::app::App;
 
 const MAX_BODY: usize = 64 * 1024;
@@ -107,7 +107,8 @@ impl Request<'_> {
             .settings
             .client_ip_header
             .as_ref()
-            .and_then(|name| find_header(self.conn, name, |value| value.trim().parse().ok()))
+            .and_then(|name| last_header(self.conn, name))
+            .and_then(|value| value.trim().parse().ok())
             .unwrap_or_else(|| self.conn.conn().peer.ip())
             .to_canonical()
     }

@@ -158,7 +158,10 @@ fn open_stream(request: &Request<'_>, only_head: bool) -> Result<(), ApiError> {
         ));
     }
     let token = request.session()?;
-    let last_event_id = conn.header("last-event-id").map(|id| id.trim().to_owned());
+    let last_event_id = conn.header("last-event-id");
+    // For a page that has to start over, since only the browser itself can send
+    // the header.  Not being asked for, it is nothing to complain about.
+    let after = request.query("after").ok();
     // Attached first, because an unknown session is still an ordinary error.
     // From here on `stream` detaches itself wherever things go wrong.
     let attached = if only_head {
@@ -167,7 +170,10 @@ fn open_stream(request: &Request<'_>, only_head: bool) -> Result<(), ApiError> {
             .ok_or(aim_core::Error::NotSignedOn)?;
         None
     } else {
-        Some(app.live.attach(&token, last_event_id.as_deref())?)
+        Some(
+            app.live
+                .attach(&token, last_event_id.as_deref(), after.as_deref())?,
+        )
     };
 
     conn.set_required_headers(None, None);
@@ -214,6 +220,18 @@ pub(crate) fn health(app: &App, conn: &ConnRef) -> Status {
     };
     let _ = conn.return_data(status, text.as_bytes(), Some("text/plain"));
     Status::Ok
+}
+
+/// The last value of a request header.  A proxy that adds its own to what the
+/// client sent adds it at the end.
+fn last_header(conn: &ConnRef, name: &str) -> Option<String> {
+    let headers = conn.headers();
+    let headers = lock_set(&headers);
+    let last = headers
+        .iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+        .last();
+    last.and_then(|(_, value)| value).map(str::to_owned)
 }
 
 /// The first value of a request header that satisfies `f`.

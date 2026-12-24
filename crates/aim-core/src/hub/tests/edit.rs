@@ -122,7 +122,7 @@ fn ones_own_privacy_changes_the_view_of_the_bot() {
     let mut world = World::with_bot();
     let mut account = Account::new(name("Ann"), Some(&name("smartercrab")), 0);
     let token = world.sign_on(account.clone()).unwrap();
-    world.attach("Ann", token, None);
+    world.attach("Ann", token, Resume::Fresh);
     assert_eq!(world.read("Ann"), ["hello [SmarterCrab Online]"]);
     world.edit("Ann", &block("SmarterCrab"));
     let blocked = r#"roster [smartercrab Offline] blocked ["SmarterCrab"]"#;
@@ -134,7 +134,7 @@ fn ones_own_privacy_changes_the_view_of_the_bot() {
     account.apply(&remove).unwrap();
     account.apply(&Edit::SetPrivacy(Privacy::Buddies)).unwrap();
     let token = world.sign_on(account).unwrap();
-    world.attach("Ann", token, None);
+    world.attach("Ann", token, Resume::Fresh);
     assert!(world.im("Ann", "SmarterCrab", "hi").is_err());
 }
 

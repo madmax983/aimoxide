@@ -1,6 +1,24 @@
 use super::*;
 use crate::style::FontSize;
 
+/// Whoever sends two IMs must not learn how many others were sent between.
+#[test]
+fn ids_do_not_count_messages() {
+    let gap = |others: usize| {
+        let mut world = World::new();
+        world.on("Ann", &[]);
+        world.on("Bob", &[]);
+        world.on("Cat", &[]);
+        let first = world.im("Ann", "bob", "1").unwrap().id;
+        for _ in 0..others {
+            world.im("Cat", "bob", "x").unwrap();
+        }
+        world.now += 1_000;
+        world.im("Ann", "bob", "2").unwrap().id - first
+    };
+    assert_eq!(gap(0), gap(5));
+}
+
 #[test]
 fn an_im_arrives_as_it_was_sent() {
     let mut world = World::new();

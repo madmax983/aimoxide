@@ -173,18 +173,21 @@ impl World {
     /// Signs on, attaches a stream and reads the first `hello`.
     fn on(&mut self, who: &str, buddies: &[&str]) {
         let token = self.sign_on(account(who, buddies)).unwrap();
-        self.attach(who, token, None);
+        self.attach(who, token, Resume::Fresh);
         let first = self.read(who);
         assert!(first[0].starts_with("hello ["), "{first:?}");
         assert_eq!(first.len(), 1, "{first:?}");
     }
 
-    fn attach(&mut self, who: &str, token: SessionToken, last: Option<u64>) {
-        let attached = self.hub.attach(&token, last, self.now).unwrap();
+    fn attach(&mut self, who: &str, token: SessionToken, resume: Resume) {
+        let attached = self.hub.attach(&token, resume, self.now).unwrap();
         let client = Client {
             token,
             stream: attached.stream,
-            written: last.unwrap_or(0),
+            written: match resume {
+                Resume::After(seen) => seen,
+                Resume::Fresh | Resume::Since(_) => 0,
+            },
             first: attached.events,
         };
         self.clients.insert(who.to_owned(), client);

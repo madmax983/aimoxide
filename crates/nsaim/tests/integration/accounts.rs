@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::client::{Browser, PASSWORD};
-use crate::server::{Options, Server};
+use crate::server::{Options, Server, ADDRESS_HEADER};
 
 #[test]
 fn names_are_given_out_once() {
@@ -150,18 +150,31 @@ fn an_address_can_only_try_so_often() {
         browser.register(name).ok();
     }
     browser.register("Fay").is(429, "rate_limited");
+    // Nor can they be found out for free once those are used up.
+    let (taken, free) = (browser.register("Amy"), browser.register("Fay"));
+    taken.is(429, "rate_limited");
+    assert_eq!(taken.text, free.text);
     // ... but attempts to sign on.  Seven of ten are gone, and one comes back
     // every six seconds.
     let count = (0..20)
         .take_while(|_| browser.sign_on("Amy").status == 200)
         .count();
     assert!((3..10).contains(&count), "{count}");
-    // Then a taken name looks exactly like one that is not.
-    let (taken, free) = (browser.register("Amy"), browser.register("Fay"));
-    taken.is(429, "rate_limited");
-    assert_eq!(taken.text, free.text);
     // Others are not affected.
     srv.browser().sign_on("Amy").ok();
+}
+
+#[test]
+fn the_address_is_what_the_proxy_said_last() {
+    let srv = Server::start();
+    // The client's own header, which the proxy left in place, comes first.
+    let browser = Browser::new(
+        srv.port,
+        format!("192.0.2.66\r\n{ADDRESS_HEADER}: 192.0.2.7"),
+    );
+    browser.register("Amy").ok();
+    let log = srv.log();
+    assert!(log.contains("Amy registered from 192.0.2.7"), "{log}");
 }
 
 #[test]

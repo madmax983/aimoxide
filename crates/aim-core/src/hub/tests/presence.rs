@@ -59,7 +59,7 @@ fn someone_can_be_their_own_buddy() {
     let mut account = account("Ann", &["ann"]);
     account.apply(&Edit::SetPrivacy(Privacy::Buddies)).unwrap();
     let token = world.sign_on(account).unwrap();
-    world.attach("Ann", token, None);
+    world.attach("Ann", token, Resume::Fresh);
     assert_eq!(world.read("Ann"), ["hello [Ann Online]"]);
     world.away("Ann", Some("zzz"));
     assert_eq!(

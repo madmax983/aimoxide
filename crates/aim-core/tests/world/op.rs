@@ -17,13 +17,24 @@ pub(crate) const NAMES: [&str; 7] = [
 ];
 const GROUPS: [&str; 4] = ["Buddies", "Family", "Co-Workers", "Band"];
 
+/// How a client comes back.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Return {
+    /// The same page, which still knows everything.
+    Resumed,
+    /// The page was loaded again, and remembers how far it was.
+    Reloaded,
+    /// A page that knows nothing.
+    Fresh,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Op {
     SignOn(usize),
     SignOff(usize),
     Kick(usize),
-    /// A stream connects; whether the client kept its state and says so.
-    Attach(usize, bool),
+    /// A stream connects.
+    Attach(usize, Return),
     /// A stream gets some of its events to the client and then dies, sure
     /// only of some of those.
     Die(usize, usize, usize),
@@ -76,11 +87,16 @@ pub(crate) fn op() -> impl Strategy<Value = Op> {
         1 => Just(TypingState::Paused),
         1 => Just(TypingState::Stopped),
     ];
+    let back = prop_oneof![
+        Just(Return::Resumed),
+        Just(Return::Fresh),
+        Just(Return::Reloaded)
+    ];
     prop_oneof![
         6 => who().prop_map(Op::SignOn),
         2 => who().prop_map(Op::SignOff),
         1 => who().prop_map(Op::Kick),
-        6 => (who(), any::<bool>()).prop_map(|(p, resume)| Op::Attach(p, resume)),
+        6 => (who(), back).prop_map(|(p, back)| Op::Attach(p, back)),
         3 => (who(), 0..6usize, 0..6usize).prop_map(|(p, got, sure)| Op::Die(p, got, sure)),
         4 => who().prop_map(Op::CatchUp),
         10 => (who(), anyone()).prop_map(|(p, q)| Op::Im(p, q)),

@@ -76,18 +76,54 @@ original `crypt(3)`.  `fly ssh` is the real lock here.
 | `aim whois NAME` | account and session |
 | `aim kick NAME ?REASON?` | sign someone off |
 | `aim ban NAME`, `aim unban NAME` | shut someone out, and end their session |
-| `aim resetpassword NAME NEW` | there is no e-mail, so this is how a forgotten password is fixed |
+| `aim resetpassword NAME` | prints a new random password for them; there is no e-mail, so this is how a forgotten one is fixed |
 | `aim broadcast TEXT` | a notice to everyone |
+
+These are Tcl commands: put braces round anything with a space in it, as in `aim ban {Sk8er Boi}`,
+`aim kick {Sk8er Boi} {no spamming}` or `aim broadcast {Going down at 5}`.  A screen name also works
+without its spaces: `aim ban sk8erboi`.
 
 ## Backups
 
-Fly snapshots the volume daily and keeps snapshots for five days.  To take a copy by hand:
+Fly snapshots the volume daily and keeps snapshots for five days.  To make one now, take the volume's id
+from the list:
 
 ```sh
-fly ssh console -C 'cat /data/aim.db' > aim-backup.db
+fly volumes list
+fly volumes snapshots create VOLUME_ID
 ```
 
-SQLite runs in WAL mode, so for an exact copy stop the machine first or use the volume snapshot.
+To have a copy of your own, while the server runs:
+
+```sh
+fly ssh console -C "sqlite3 /data/aim.db '.backup /tmp/backup.db'"
+fly ssh sftp get /tmp/backup.db aim-backup.db
+fly ssh console -C 'rm /tmp/backup.db'
+```
+
+Do not copy `aim.db` itself: the latest changes, on a young server all of them, are in `aim.db-wal`.
+The copy has everyone's password hashes and buddy lists in it, so keep it somewhere safe.
+
+### Restore
+
+From a snapshot, make a new volume.  A machine keeps the volume it has, so the old ones have to go before
+a deploy picks up the new one:
+
+```sh
+fly volumes snapshots list OLD_VOLUME_ID
+fly volumes create aim_data --snapshot-id SNAPSHOT_ID --region iad --size 1
+fly machine destroy --force MACHINE_ID
+fly volumes destroy OLD_VOLUME_ID
+fly deploy --ha=false
+```
+
+From a copy, put it in place and restart at once (this signs everyone off):
+
+```sh
+fly ssh sftp put aim-backup.db /data/restore.db
+fly ssh console -C "sh -c 'cd /data && rm -f aim.db-wal aim.db-shm && mv restore.db aim.db'"
+fly machine restart
+```
 
 ## Limits
 

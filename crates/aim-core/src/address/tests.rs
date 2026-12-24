@@ -7,6 +7,20 @@ fn ip(text: &str) -> IpAddr {
 }
 
 #[test]
+fn asking_whether_one_may_register_costs_nothing() {
+    let mut limits = AddressLimits::new();
+    let address = ip("192.0.2.1");
+    for _ in 0..9 {
+        limits.may_register(address, 0).unwrap();
+    }
+    while limits.register(address, 0).is_ok() {}
+    assert_eq!(
+        limits.may_register(address, 0),
+        Err(Error::TooManyRegistrations)
+    );
+}
+
+#[test]
 fn sign_ons_come_ten_at_once_and_then_one_in_six_seconds() {
     let mut limits = AddressLimits::new();
     let address = ip("192.0.2.1");

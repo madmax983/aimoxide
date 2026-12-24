@@ -95,7 +95,7 @@ if {$admin ne ""} {
         ns_param address 127.0.0.1
         ns_param port 9999
         ns_param echopassword false
-        # Off: commands can carry a new password (aim resetpassword).
+        # Off: a broadcast or a reason to kick someone is not for the log.
         ns_param cpcmdlogging false
     ns_section "ns/server/aim/module/nscp/users"
         ns_param user $admin

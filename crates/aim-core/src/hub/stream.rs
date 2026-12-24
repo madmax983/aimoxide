@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use aim_rules::outbox::{Outbox, Resume};
+use aim_rules::outbox::{Outbox, Resume as Replay};
 
 use super::session::Session;
 use super::Hub;
@@ -37,6 +37,19 @@ pub struct Numbered {
     pub id: u64,
     /// The event.
     pub event: Arc<Event>,
+}
+
+/// What a client that connects still knows.  The numbers count only if this
+/// session gave them out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resume {
+    /// Nothing.
+    Fresh,
+    /// Everything up to this event.
+    After(u64),
+    /// Not who is there, but that it saw everything up to this event: a page
+    /// that was loaded again.  It gets a `hello` and all events since.
+    Since(u64),
 }
 
 /// A newly attached stream.
@@ -121,29 +134,31 @@ impl Session {
 }
 
 impl Hub {
-    /// Connects a stream, replacing the session's older one.  `last_event_id`
-    /// is what the client says it saw last, if it is resuming.
+    /// Connects a stream, replacing the session's older one.
     pub fn attach(
         &mut self,
         token: &SessionToken,
-        last_event_id: Option<u64>,
+        resume: Resume,
         now_ms: u64,
     ) -> Result<Attached, Error> {
         let serial = self.serial(token)?;
         let session = self.sessions.get_mut(&serial).ok_or(Error::NotSignedOn)?;
         let older = session.stream();
         let number = session.life.attach().ok_or(Error::NotSignedOn)?;
-        let seen = last_event_id.filter(|seen| session.handed.is_some_and(|last| *seen <= last));
-        if let Some(seen) = seen {
-            // The client knows better than we do what reached it.
-            session.sent = seen;
+        let mut fresh = true;
+        if let Resume::After(seen) | Resume::Since(seen) = resume {
+            if session.handed.is_some_and(|last| seen <= last) {
+                // The client knows better than we do what reached it.
+                session.sent = seen;
+                fresh = !matches!(resume, Resume::After(_));
+            }
         }
         if let Some(older) = older {
             let farewell = Farewell::new(None, ByeReason::Replaced.into(), now_ms);
             self.closing.insert(older, farewell);
             self.wakes.insert(older);
         }
-        let events = self.pending(serial, seen.is_none(), now_ms);
+        let events = self.pending(serial, fresh, now_ms);
         Ok(Attached {
             stream: StreamId {
                 session: serial,
@@ -197,8 +212,8 @@ impl Hub {
             return Vec::new();
         };
         let (from, missed) = match session.outbox.resume(session.sent) {
-            Resume::Replay { from } => (from, false),
-            Resume::Snapshot => (session.outbox.first(), true),
+            Replay::Replay { from } => (from, false),
+            Replay::Snapshot => (session.outbox.first(), true),
         };
         let mut events = Vec::new();
         if fresh || missed {
