@@ -16,10 +16,10 @@ aim-core = { path = "crates/aim-core" }
 nsaim = { path = "crates/nsaim" }
 
 # aoloxide, pinned: moving the revision is a deliberate change (ADR 0001).
-aoloxide = { git = "https://github.com/madmax983/aoloxide", rev = "11f691a996975913e3ccd66f5f5c585a0eb9cfcd" }
-nsd = { git = "https://github.com/madmax983/aoloxide", rev = "11f691a996975913e3ccd66f5f5c585a0eb9cfcd" }
-ns-core = { git = "https://github.com/madmax983/aoloxide", rev = "11f691a996975913e3ccd66f5f5c585a0eb9cfcd" }
-ns-script = { git = "https://github.com/madmax983/aoloxide", rev = "11f691a996975913e3ccd66f5f5c585a0eb9cfcd" }
+aoloxide = { git = "https://github.com/madmax983/aoloxide", rev = "73d915adee665683f3cecb17f574921cbb78c026" }
+nsd = { git = "https://github.com/madmax983/aoloxide", rev = "73d915adee665683f3cecb17f574921cbb78c026" }
+ns-core = { git = "https://github.com/madmax983/aoloxide", rev = "73d915adee665683f3cecb17f574921cbb78c026" }
+ns-script = { git = "https://github.com/madmax983/aoloxide", rev = "73d915adee665683f3cecb17f574921cbb78c026" }
 
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }
